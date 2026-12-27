@@ -24,7 +24,7 @@ function mesaSorteada(n) {
 test('mesa do dominó: peças centralizadas, buchas atravessadas e nada sobreposto', () => {
   for (let k = 0; k < 1500; k++) {
     const { mesa, centro } = mesaSorteada(2 + sorteia(26));
-    const lim = 3 + sorteia(12), pos = posicoes(mesa, centro, lim);
+    const lim = 3 + sorteia(12), pos = posicoes(mesa, centro, lim, 3 + sorteia(12));
     const metades = mesa.map(([a, b], i) => {
       const { x, y, ang } = pos[i];
       if (a === b) return [[x, y], [x, y]];
@@ -35,10 +35,10 @@ test('mesa do dominó: peças centralizadas, buchas atravessadas e nada sobrepos
     for (let i = 1; i < mesa.length; i++) {
       const [ax, ay] = metades[i - 1][1], [bx, by] = metades[i][0];
       const dx = Math.abs(ax - bx), dy = Math.abs(ay - by);
-      const bucha = mesa[i - 1][0] === mesa[i - 1][1] || mesa[i][0] === mesa[i][1];
-      assert.ok(Math.min(dx, dy) < 1e-9, `desalinhada: ${mesa.slice(i - 1, i + 1).join(' ')} lim ${lim}`);
-      const d = dx + dy;
-      assert.ok(Math.abs(d - 1) < 1e-9 || (bucha && Math.abs(d - 1.5) < 1e-9), `distância ${d}`);
+      assert.ok(Math.min(dx, dy) < 1e-9 && Math.abs(dx + dy - 1) < 1e-9, `desalinhada: ${mesa.slice(i - 1, i + 1).join(' ')} lim ${lim}`);
+      const deitada = j => pos[j].ang !== 0, du = j => mesa[j][0] === mesa[j][1];
+      if (du(i) || du(i - 1)) assert.notEqual(deitada(i), deitada(i - 1), `bucha tem que ficar atravessada: ${mesa.slice(i - 1, i + 1).join(' ')}`);
+      if (i > 1 && du(i - 1)) assert.equal(deitada(i), deitada(i - 2), 'sem curva na bucha');
     }
     const r = pos.map(p => caixa([p]));
     for (let i = 0; i < r.length; i++) for (let j = 0; j < i; j++)
@@ -51,6 +51,19 @@ test('mesa do dominó: a mesa da foto fica numa fileira só', () => {
   assert.ok(m.pos.every(p => p.y === 0));
   assert.deepEqual(m.pos.map(p => p.ang === 0), mesa.map(([a, b]) => a === b));
   assert.ok(m.esc > 40);
+});
+
+test('mesa do dominó: as três mesas das fotos do iPhone', () => {
+  const casos = [
+    [[[3, 6], [6, 6], [6, 1], [1, 1], [1, 4], [4, 4]], 1],
+    [[[1, 3], [3, 3], [3, 6], [6, 6], [6, 5], [5, 0], [0, 3], [3, 5], [5, 5]], 3],
+    [[[4, 6], [6, 0], [0, 1], [1, 3], [3, 3], [3, 6], [6, 6], [6, 5], [5, 0], [0, 3], [3, 5], [5, 5], [5, 2]], 6],
+  ];
+  for (const [mesa, c] of casos) {
+    const { pos, esc } = arruma(mesa, c, 330, 330);
+    assert.ok(esc > 13, `peças pequenas: ${esc}`);
+    mesa.forEach(([a, b], i) => { if (a === b) for (const j of [i - 1, i + 1]) if (pos[j]) assert.notEqual(pos[i].ang === 0, pos[j].ang === 0); });
+  }
 });
 
 test('visão: nada secreto sai do aparelho que comanda', () => {

@@ -191,6 +191,37 @@ if (parte === 'dois') {
   await confere([p], 'pife: 3 pessoas em 2 aparelhos');
 }
 
+if (parte === 'lugares') {
+  const host = await mestre(2), p = await aparelho(MODELOS[1]);
+  await host.click('text=Vários aparelhos');
+  assert.equal(await host.getAttribute('[data-aqui=Ana]', 'aria-pressed'), 'true');
+  // escolher antes de conectar
+  await host.click('[data-aqui=Bia]'); await host.waitForSelector('[data-conectar=Ana]'); await host.click('[data-aqui=Ana]');
+  await conecta(host, 'Bia', p);
+  await host.click('.voltar'); await host.waitForSelector('.menu');
+  await comeca(host, 'pife'); await p.waitForSelector('.partida');
+  const { g } = (await est(host)).partidas.pife;
+  // troca de lugar no meio da partida, sem ler código de novo
+  await host.click('button:text-is("Aparelhos")'); await host.click('[data-aqui=Bia]'); await foto(host, 'trocar'); await host.click('.janela .principal');
+  await host.waitForSelector('[data-aqui=Bia][aria-pressed=true]'); await foto(host, 'lugares'); await host.click('.voltar');
+  await host.waitForSelector('.partida'); await host.waitForTimeout(300);
+  const mostradas = q => q.evaluate(() => [...document.querySelectorAll('.mao-pife [data-carta]')].map(x => +x.dataset.carta));
+  assert.deepEqual(await mostradas(host), g.maos[1]); assert.deepEqual(await mostradas(p), g.maos[0]);
+  // voltar do aparelho (gesto do Android) não fecha o jogo: pergunta; voltar de novo fecha a pergunta
+  await p.click('.dica'); await p.goBack(); await p.waitForSelector('text=Sair da partida?');
+  await p.goBack(); await p.waitForSelector('.janela', { state: 'detached' });
+  assert.ok(await p.$('.partida'));
+  await host.click('.dica'); await host.goBack(); await host.waitForSelector('.menu');
+  await host.click('[data-jogo=pife]'); await host.click('.janela .principal');
+  // desconectar no meio da partida: segue tudo neste aparelho, escondido até a pessoa certa tocar
+  await host.click('button:text-is("Aparelhos")'); await host.click('[data-desconectar=Ana]');
+  await p.waitForSelector('text=Você foi desconectado'); await foto(p, 'desconectado');
+  await host.click('.voltar'); await host.waitForSelector('.passagem'); assert.equal(await host.locator('svg.carta').count(), 0);
+  await p.click('button:text-is("Sair")'); await p.waitForSelector('.cadastro');
+  assert.deepEqual(erros, []);
+  console.log('ok  escolher e trocar quem joga em cada aparelho, desconectar e voltar');
+}
+
 if (parte === 'quedas') {
   const host = await mestre(2); let p = await aparelho(MODELOS[1]);
   await host.click('text=Vários aparelhos'); await conecta(host, 'Bia', p); await host.click('button:text-is("Pronto")');

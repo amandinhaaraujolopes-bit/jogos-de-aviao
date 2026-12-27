@@ -67,31 +67,29 @@ const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 
 // ---------- desenho da mesa em zigue-zague ----------
 // Unidade = metade de uma peça. A direita cresce para baixo e a esquerda para cima.
-// Toda peça fica centralizada na metade em que encosta; as buchas ficam sempre atravessadas.
-export function posicoes(mesa, centro, limite) {
+// Toda peça fica centralizada na metade em que encosta, e a bucha fica sempre atravessada.
+// A curva só acontece entre duas peças comuns: nunca em cima de uma bucha nem logo depois dela.
+export function posicoes(mesa, centro, limE, limD = limE) {
   const dupla = ([a, b]) => a === b;
   const pos = [];
   pos[centro] = { x: 0, y: 0, ang: dupla(mesa[centro]) ? 0 : -90 };
-  const braco = (indices, sinal) => {
-    const c0 = dupla(mesa[centro]);
-    // (x, y): onde a próxima peça encosta; d: sentido da fileira
-    let x = c0 ? .5 : 1, y = 0, d = 1, antesDupla = c0, descendo = 0;
+  const braco = (indices, sinal, limite) => {
+    let antesDupla = dupla(mesa[centro]);
+    // (x, y): onde a próxima peça encosta; d: sentido da fileira; desceu: quanto já andou na vertical
+    let x = antesDupla ? .5 : 1, y = 0, d = 1, desceu = 0;
     for (const i of indices) {
-      const du = dupla(mesa[i]), comp = du ? 1 : 2;
-      if (descendo >= 3) { // já desceu o bastante: volta para a horizontal, no sentido contrário
-        y -= .5; d = -d; x += d * (antesDupla ? 1 : .5); descendo = 0;
-      } else if (!descendo && d * x + comp > limite) { // acabou a fileira: desce a partir do meio da última metade
-        x -= d * .5; y += antesDupla ? 1 : .5; descendo = .001;
-      }
+      const du = dupla(mesa[i]), comp = du ? 1 : 2, podeVirar = !du && !antesDupla;
+      if (podeVirar && desceu >= 3) { y -= .5; d = -d; x += d * .5; desceu = 0; }
+      else if (podeVirar && !desceu && d * x + comp > limite) { x -= d * .5; y += .5; desceu = .001; }
       let p;
-      if (descendo) { p = { x, y: y + comp / 2, ang: du ? -90 : 0 }; y += comp; descendo += comp; }
+      if (desceu) { p = { x, y: y + comp / 2, ang: du ? -90 : 0 }; y += comp; desceu += comp; }
       else { p = { x: x + d * comp / 2, y, ang: du ? 0 : d > 0 ? -90 : 90 }; x += d * comp; }
       antesDupla = du;
       pos[i] = { x: sinal * p.x, y: sinal * p.y, ang: p.ang };
     }
   };
-  braco(mesa.map((_, i) => i).slice(centro + 1), 1);
-  braco(mesa.map((_, i) => i).slice(0, centro).reverse(), -1);
+  braco(mesa.map((_, i) => i).slice(centro + 1), 1, limD);
+  braco(mesa.map((_, i) => i).slice(0, centro).reverse(), -1, limE);
   return pos;
 }
 export function caixa(pos) {
@@ -106,13 +104,15 @@ export function caixa(pos) {
 // Prefere a fileira mais reta; só dobra quando isso deixa as peças bem maiores.
 export function arruma(mesa, centro, L, A) {
   const op = [];
-  for (let lim = 3; lim <= 40; lim++) {
-    const pos = posicoes(mesa, centro, lim);
+  const lims = [40, 24, 20, 18, 16, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3];
+  for (const e of lims) for (const d of lims) {
+    const pos = posicoes(mesa, centro, e, d);
     const [x0, y0, x1, y1] = caixa(pos);
-    op.push({ pos, x0, y0, w: x1 - x0, h: y1 - y0, esc: Math.min(L / (x1 - x0), A / (y1 - y0), 56) });
+    const curvas = pos.filter((p, i) => i && (p.y !== pos[i - 1].y)).length;
+    op.push({ pos, x0, y0, w: x1 - x0, h: y1 - y0, curvas, esc: Math.min(L / (x1 - x0), A / (y1 - y0), 56) });
   }
   const maior = Math.max(...op.map(o => o.esc));
-  return op.reverse().find(o => o.esc >= maior * .8);
+  return op.filter(o => o.esc >= maior * .85).sort((a, b) => a.curvas - b.curvas || b.esc - a.esc)[0];
 }
 function desenhaMesa(el, g, lados, jogar) {
   const L = el.clientWidth - 16, A = el.clientHeight - 16;

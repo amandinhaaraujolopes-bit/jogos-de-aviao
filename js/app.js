@@ -22,6 +22,18 @@ let medir = [];
 let offline = false;
 
 let mantemJanela = false;
+// O que o "voltar" faz na tela aberta: vale para o botão da tela e para o gesto do Android e do iPhone.
+let aoVoltar = null;
+const cabeca = (titulo, volta) => h('header', { class: 'cabeca' }, botao('← Voltar', volta, 'pequeno voltar'), h('h1', {}, titulo));
+function telaCom(volta, ...resto) { tela(...resto); aoVoltar = volta; }
+// Guarda um passo no histórico para o gesto de voltar não fechar o jogo no meio da partida.
+document.addEventListener('click', () => { if (!history.state?.jogo) history.pushState({ jogo: 1 }, ''); }, true);
+window.addEventListener('popstate', () => {
+  if (location.hash.length > 1) return;
+  if (document.querySelector('.fundo-janela')) { fechaJanela(); history.pushState({ jogo: 1 }, ''); } else if (aoVoltar) { history.pushState({ jogo: 1 }, ''); aoVoltar(); }
+});
+// Recarregar sem querer derruba a conexão: o navegador pergunta antes.
+window.addEventListener('beforeunload', e => { if (remotos.size || convidado) e.preventDefault(); });
 let camera = null;
 const fechaCamera = () => { camera?.fecha(); camera = null; };
 
@@ -30,6 +42,7 @@ function tela(classe, ...filhos) {
   if (!mantemJanela) fechaJanela();
   segurando = pendente = false;
   fechaCamera();
+  aoVoltar = null;
   medir = [];
   app.className = classe;
   app.replaceChildren(...filhos.flat(Infinity).filter(Boolean));
@@ -69,7 +82,7 @@ function menu() {
     })),
     h('p', { class: 'offline', id: 'offline' }, avisoOffline()));
 }
-const avisoOffline = () => offline ? '✓ Pronto para jogar sem internet' : 'Guardando no aparelho para jogar sem internet…';
+const avisoOffline = () => !('serviceWorker' in navigator) ? 'Este navegador não guarda o jogo para usar sem internet. No iPhone e no iPad, abra no Safari.' : offline ? '✓ Pronto para jogar sem internet' : 'Guardando no aparelho para jogar sem internet…';
 
 function continuar(J) {
   janela(J.nome, h('p', {}, 'Há uma partida em andamento.'), [
@@ -82,8 +95,9 @@ function cadastro() {
   const lista = dados.jogadores.map(j => ({ ...j }));
   const livre = () => CORES.find(([, c]) => !lista.some(j => j.cor === c))[1];
   while (lista.length < 2) lista.push({ id: null, nome: '', cor: livre() });
-  const mostra = () => tela('cadastro',
-    h('h1', {}, 'Quem vai jogar?'),
+  const volta = dados.jogadores.length >= 2 ? menu : null;
+  const mostra = () => telaCom(volta, 'cadastro',
+    volta ? cabeca('Quem vai jogar?', volta) : h('h1', {}, 'Quem vai jogar?'),
     h('p', { class: 'fraco' }, 'Cadastre de 2 a 4 jogadores. Cada um com o seu nome e a sua cor.'),
     h('div', { class: 'fichas' }, lista.map((j, i) => h('div', { class: 'ficha', style: { '--cor': j.cor } },
       h('div', { class: 'nome-linha' },
@@ -96,7 +110,7 @@ function cadastro() {
     h('p', { class: 'erro', role: 'alert' }),
     h('div', { class: 'acoes' },
       lista.length < 4 && botao('+ Jogador', () => { lista.push({ id: null, nome: '', cor: livre() }); mostra(); }),
-      dados.jogadores.length >= 2 ? botao('Cancelar', menu) : botao('Entrar na partida de outro aparelho', () => entrar()),
+      dados.jogadores.length < 2 && botao('Entrar na partida de outro aparelho', () => entrar()),
       botao('Pronto', pronto, 'principal')));
   const pronto = () => {
     const nomes = lista.map(j => j.nome.trim());
@@ -130,9 +144,8 @@ const tabela = (jogos, nomes = dados.jogadores, ls = linhas(jogos)) => h('div', 
   h('tbody', {}, ls.map(l => h('tr', {}, h('th', {}, l.nome), l.v.map(n => h('td', {}, String(n))), h('td', { class: 'fraco' }, String(l.e)))),
     ls.length > 1 && h('tr', { class: 'total' }, h('th', {}, 'Total'), nomes.map((_, i) => h('td', {}, String(ls.reduce((t, l) => t + l.v[i], 0)))), h('td', {}, String(ls.reduce((t, l) => t + l.e, 0)))))));
 function placar() {
-  tela('pagina', h('h1', {}, 'Placar'), tabela(JOGOS), h('div', { class: 'acoes' },
-    botao('Zerar placar', () => confirma('Zerar o placar?', 'Todas as vitórias são apagadas.', 'Zerar', () => { dados.vitorias = {}; dados.empates = {}; salva(); placar(); })),
-    botao('Voltar', menu, 'principal')));
+  telaCom(menu, 'pagina', cabeca('Placar', menu), tabela(JOGOS), h('div', { class: 'acoes' },
+    botao('Zerar placar', () => confirma('Zerar o placar?', 'Todas as vitórias são apagadas.', 'Zerar', () => { dados.vitorias = {}; dados.empates = {}; salva(); placar(); }))));
 }
 
 // ---------- preparar partida ----------
@@ -142,7 +155,7 @@ function preparar(J) {
   const mostra = () => {
     const quatro = J.id === 'domino' && ids.length === 4;
     const certo = ids.length >= J.min && ids.length <= J.max;
-    tela('pagina', h('h1', {}, J.nome),
+    telaCom(menu, 'pagina', cabeca(J.nome, menu),
       h('p', { class: 'fraco' }, J.max === 2 ? 'Escolha os 2 jogadores.' : 'Escolha de 2 a 4 jogadores. O número é a ordem das jogadas: para mudar, tire e ponha de novo.'),
       h('div', { class: 'escolha' }, dados.jogadores.map(j => {
         const k = ids.indexOf(j.id);
@@ -153,7 +166,7 @@ function preparar(J) {
       quatro && h('div', { class: 'modo' }, h('div', { class: 'acoes' }, botao('Individual', () => { duplas = false; mostra(); }, duplas ? '' : 'marcado'), botao('Duplas', () => { duplas = true; mostra(); }, duplas ? 'marcado' : '')),
         duplas && h('p', { class: 'times' }, etiqueta(jogador(ids[0])), ' e ', etiqueta(jogador(ids[2])), h('span', {}, ' contra '), etiqueta(jogador(ids[1])), ' e ', etiqueta(jogador(ids[3])))),
       ids.some(id => remotos.has(id)) && h('p', { class: 'fraco' }, `Em outro aparelho: ${ids.filter(id => remotos.has(id)).map(id => jogador(id).nome).join(', ')}.`),
-      h('div', { class: 'acoes' }, botao('Voltar', menu), botao('Regras', () => regras(J)), botao('Cada um no seu aparelho', () => aparelhos(mostra)),
+      h('div', { class: 'acoes' }, botao('Regras', () => regras(J)), botao('Cada um no seu aparelho', () => aparelhos(mostra)),
         botao('Começar', () => comecar(J, ids, quatro && duplas), 'principal', { disabled: !certo })));
   };
   mostra();
@@ -262,7 +275,7 @@ function desenha(ctx, { sair, aviso, esconder }) {
     h('header', { class: `barra ${ctx.emRede && ctx.minha ? 'sua-vez' : ''}`, style: { '--cor': daVez.cor } },
       botao(convidado ? 'Sair' : 'Menu', sair, 'pequeno'),
       h('h1', {}, ctx.emRede && ctx.minha ? 'Sua vez, ' : 'Vez de ', h('strong', {}, daVez.nome)),
-      h('div', { class: 'acoes' }, botao('Regras', () => regras(J), 'pequeno'), esconder && botao('Esconder', esconde, 'pequeno'))),
+      h('div', { class: 'acoes' }, !convidado && remotos.size > 0 && botao('Aparelhos', () => aparelhos(voltaAoJogo), 'pequeno'), botao('Regras', () => regras(J), 'pequeno'), esconder && botao('Esconder', esconde, 'pequeno'))),
     h('div', { class: 'todos' }, g.log && Array.from({ length: g.n }, (_, p) => h('div', { class: `lugar ${p === g.vez ? 'vez' : ''}`, style: { '--cor': ctx.cor(p) } },
       h('b', {}, ctx.nome(p)), h('span', {}, J.quantos(g, p)), g.duplas && h('small', {}, `Dupla ${p % 2 + 1}`)))),
     aviso,
@@ -270,6 +283,7 @@ function desenha(ctx, { sair, aviso, esconder }) {
     h('section', { class: 'jogo-area' }, corpo),
     h('p', { class: 'vire' }, 'Vire o aparelho em pé para jogar.'));
   mantemJanela = false;
+  aoVoltar = sair;
   medir = m;
   medir.forEach(f => f());
 }
@@ -287,14 +301,19 @@ function passagem(ctx) {
     h('h1', {}, `Passe o ${aparelho} para `, h('strong', {}, eu.nome)),
     desde(ctx, resumo(g, g.vez), 'Desde a sua última vez'),
     botao(`Sou ${eu.nome}, mostrar`, () => { revelado = true; ui = {}; seguraToques(); mostraPartida(); }, 'principal grande', { id: 'mostrar' })),
-  botao('Menu', menu, 'pequeno'));
+  h('div', { class: 'acoes' }, botao('Menu', menu, 'pequeno'), remotos.size > 0 && botao('Aparelhos', () => aparelhos(voltaAoJogo), 'pequeno')));
+  aoVoltar = menu;
 }
 // Vez de alguém em outro aparelho, com várias pessoas usando este: nada secreto aqui.
 function espera(ctx, aviso) {
   const { J, g } = ctx, eu = ctx.P(g.vez);
   tela('passagem espera', cartao(J, eu.cor, h('h1', {}, 'Vez de ', h('strong', {}, eu.nome), 'em outro aparelho'),
-    aviso, desde(ctx, g.log.slice(-6), 'Últimas jogadas')), botao('Menu', menu, 'pequeno'));
+    aviso, desde(ctx, g.log.slice(-6), 'Últimas jogadas')), h('div', { class: 'acoes' }, botao('Menu', menu, 'pequeno'), botao('Aparelhos', () => aparelhos(voltaAoJogo), 'pequeno')));
+  aoVoltar = menu;
 }
+
+// Volta da tela de aparelhos para a partida que estava aberta.
+const voltaAoJogo = () => { revelado = false; ui = {}; if (atual) mostraPartida(); else menu(); };
 
 function esconde() {
   if (!atual || atual.g.fim || !atual.J.secreto || !revelado) return;
@@ -315,7 +334,8 @@ function final(m) {
   const ctx = contexto({ J, g, eu: 0, P, age() {} });
   seguraToques();
   tela('final', vitoria(ctx), J.final(g, ctx), J.id === 'dama' && J.desenha(g, ctx), tabela([J]),
-    h('div', { class: 'acoes' }, botao('Menu', menu), botao('Jogar de novo', () => comecar(J, ids, g.duplas), 'principal')));
+    h('div', { class: 'acoes' }, botao('Menu', menu), remotos.size > 0 && botao('Aparelhos', () => aparelhos(voltaAoJogo)), botao('Jogar de novo', () => comecar(J, ids, g.duplas), 'principal')));
+  aoVoltar = menu;
 }
 
 // ---------- vários aparelhos: quem comanda ----------
@@ -338,7 +358,7 @@ function solta(id) {
   if (!remotos.size) telaAcesa(false);
 }
 function liga(id, lig) {
-  remotos.get(id)?.fecha();
+  if (remotos.get(id) !== lig) remotos.get(id)?.fecha();
   remotos.set(id, lig);
   telaAcesa(true);
   const atualiza = () => { if (app.classList.contains('aparelhos')) aparelhos(voltaDosAparelhos); else if (atual && !atual.g.fim) mostraPartida(); };
@@ -361,18 +381,43 @@ function quedaDe(id) {
 }
 
 let voltaDosAparelhos;
+// Quem joga no aparelho que comanda. Os demais podem conectar o seu.
+function dono() {
+  const livre = j => j && !remotos.has(j.id);
+  const j = jogador(dados.dono);
+  return livre(j) ? j : dados.jogadores.find(livre) || null;
+}
+function mudaDono(id, volta) {
+  const antes = dono();
+  if (antes?.id === id) return;
+  const troca = () => {
+    const lig = remotos.get(id);
+    if (lig) { // o aparelho que era de "id" passa a ser de quem estava aqui
+      remotos.delete(id);
+      if (antes) liga(antes.id, lig); else solta(id);
+    }
+    dados.dono = id; revelado = false; ui = {};
+    salva(); transmite(); aparelhos(volta);
+  };
+  if (remotos.has(id) && antes && ativa && !ativa.g.fim) confirma('Trocar os lugares?', `${jogador(id).nome} passa para este aparelho e ${antes.nome} para o outro. Cada um vai ver a mão do outro lugar.`, 'Trocar', troca);
+  else troca();
+}
 function aparelhos(volta = menu) {
   voltaDosAparelhos = volta;
   const ESTADO = { ligado: 'Conectado', instavel: 'Sem resposta…', caiu: 'Desconectado', abrindo: 'Conectando…' };
-  tela('pagina aparelhos', h('h1', {}, 'Cada um no seu aparelho'),
-    h('p', { class: 'fraco' }, 'iPad, iPhone e Android, todos no mesmo Wi-Fi. Conecte quem vai jogar em outro aparelho; quem não conectar joga neste.'),
-    h('div', { class: 'escolha' }, dados.jogadores.map(j => {
-      const lig = remotos.get(j.id);
-      return h('div', { class: `escolhido linha-aparelho ${lig ? 'sel' : ''}`, style: { '--cor': j.cor } }, etiqueta(j),
-        h('span', { class: 'situacao' }, lig ? ESTADO[lig.estado] : 'Neste aparelho'),
-        lig?.ligado ? botao('Desconectar', () => { solta(j.id); aparelhos(volta); }, 'pequeno')
-          : botao(lig ? 'Conectar de novo' : 'Conectar', () => convite(j.id, () => aparelhos(volta)), 'pequeno', { 'data-conectar': j.nome }));
-    })),
+  const aqui = dono(), outros = dados.jogadores.filter(j => j !== aqui);
+  telaCom(volta, 'pagina aparelhos', cabeca('Cada um no seu aparelho', volta),
+    h('div', { class: 'bloco' }, h('h2', {}, `Quem joga neste ${aparelho}?`),
+      h('div', { class: 'quem-aqui' }, dados.jogadores.map(j => botao(j.nome, () => mudaDono(j.id, volta), j === aqui ? 'marcado' : '', { 'aria-pressed': String(j === aqui), 'data-aqui': j.nome })))),
+    h('div', { class: 'bloco' }, h('h2', {}, 'Nos outros aparelhos'), h('p', { class: 'fraco' }, `Todos no mesmo Wi-Fi. Quem não conectar joga neste ${aparelho}, passando de mão em mão.`),
+      h('div', { class: 'escolha' }, outros.map(j => {
+        const lig = remotos.get(j.id);
+        return h('div', { class: `escolhido linha-aparelho ${lig ? 'sel' : ''}`, style: { '--cor': j.cor } }, etiqueta(j),
+          h('span', { class: 'situacao' }, lig ? ESTADO[lig.estado] : 'Não conectado'),
+          lig && !lig.ligado && botao('Conectar de novo', () => convite(j.id, () => aparelhos(volta)), 'pequeno', { 'data-conectar': j.nome }),
+          lig ? botao('Desconectar', () => { solta(j.id); revelado = false; ui = {}; aparelhos(volta); }, 'pequeno', { 'data-desconectar': j.nome })
+            : botao('Conectar', () => convite(j.id, () => aparelhos(volta)), 'pequeno', { 'data-conectar': j.nome }));
+      }))),
     h('p', { class: 'fraco' }, 'Deixe este aparelho aberto e com a tela acesa: é ele que guarda a partida.'),
     h('div', { class: 'acoes' }, !remotos.size && botao('Entrar na partida de outro aparelho', () => entrar()), botao('Pronto', volta, 'principal')));
 }
@@ -401,10 +446,10 @@ async function convite(id, volta, lado = 'user') {
   const aviso = h('p', { class: 'erro', role: 'alert' });
   const troca = botao('Trocar câmera', () => { c?.lig.fecha(); convite(id, volta, lado === 'user' ? 'environment' : 'user'); }, 'pequeno');
   const extra = h('div', {});
-  tela('pagina convite', h('h1', {}, 'Conectar ', etiqueta({ nome, cor })),
+  telaCom(sai, 'pagina convite', cabeca(['Conectar ', etiqueta({ nome, cor })], sai),
     h('div', { class: 'par' }, h('div', {}, h('h2', {}, '1. Leia este código'), h('p', {}, `No aparelho de ${nome}, com a câmera ou em “Entrar na partida de outro aparelho”.`), qr),
       h('div', {}, h('h2', {}, '2. Mostre a resposta'), h('p', {}, `Vire a tela de ${nome} para a câmera deste aparelho.`), ve, h('div', { class: 'acoes' }, troca))),
-    aviso, extra, h('div', { class: 'acoes' }, botao('Cancelar', sai)));
+    aviso, extra);
   // a câmera vem antes do convite: com ela ligada o navegador informa o endereço na rede
   let cam = null;
   try { cam = await abreCamera(lado); } catch { /* segue sem câmera */ }
@@ -427,6 +472,7 @@ async function convite(id, volta, lado = 'user') {
     ve.replaceChildren(h('p', {}, 'Resposta lida. Conectando…'));
     fechaCamera();
     c.lig.aoMudar = e => { if (e === 'ligado') { liga(id, c.lig); if (vale()) volta(); } };
+    if (c.lig.ligado) return c.lig.aoMudar('ligado'), true;
     setTimeout(() => {
       if (c.lig.estado !== 'abrindo' || !vale()) return;
       c.lig.fecha();
@@ -446,12 +492,13 @@ async function entrar(codigo = '') {
   convidado?.lig.fecha();
   convidado = null; atual = null;
   const vale = () => esta === tentativa && app.classList.contains('entrar');
-  const sai = () => { tentativa++; menu(); };
+  let minha = null;
+  const sai = () => { tentativa++; if (convidado?.lig !== minha) minha?.fecha(); if (!convidado) telaAcesa(false); menu(); };
   const ve = h('div', { class: 'visor grande' }, h('p', {}, codigo ? 'Preparando a resposta…' : 'Abrindo a câmera…'));
   const aviso = h('p', { class: 'erro', role: 'alert' });
   const titulo = h('h1', {}, 'Entrar na partida'), dica = h('p', {}, codigo ? 'Permita o uso da câmera, se o aparelho pedir.' : 'Aponte a câmera para o código que aparece no outro aparelho.');
   const extra = h('div', {});
-  tela('pagina entrar', titulo, dica, ve, aviso, extra, h('div', { class: 'acoes' }, botao('Cancelar', sai)));
+  telaCom(sai, 'pagina entrar', h('header', { class: 'cabeca' }, botao('← Voltar', sai, 'pequeno voltar'), titulo), dica, ve, aviso, extra);
   let cam = null;
   try { cam = await abreCamera('environment'); } catch { /* segue sem câmera */ }
   if (!vale()) return cam?.fecha();
@@ -467,6 +514,7 @@ async function entrar(codigo = '') {
     if (!r) { ocupado = false; return; }
     fechaCamera();
     if (!vale()) return r.lig.fecha();
+    minha = r.lig;
     aviso.textContent = '';
     titulo.textContent = 'Mostre este código';
     app.scrollTop = 0;
@@ -500,10 +548,20 @@ async function entrar(codigo = '') {
 
 function telaConvidado() {
   if (segurando) { pendente = true; return; }
+  desenhaConvidado();
+  aoVoltar = sairDoConvite;
+}
+function sairDoConvite() {
+  const c = convidado;
+  const vai = () => { c.lig.fecha(); convidado = null; telaAcesa(false); menu(); };
+  if (c.caiu === 'caiu') return vai();
+  confirma('Sair da partida?', 'Para voltar, será preciso conectar de novo.', 'Sair', vai);
+}
+function desenhaConvidado() {
   const c = convidado, m = c.estado;
-  const sair = () => confirma('Sair da partida?', 'Para voltar, será preciso ler o código de novo.', 'Sair', () => { c.lig.fecha(); convidado = null; telaAcesa(false); menu(); });
+  const sair = sairDoConvite;
   const J = JOGOS.find(j => j.id === m?.jogo);
-  const queda = c.caiu && h('div', { class: 'queda', role: 'status' }, h('p', {}, c.caiu === 'caiu' ? 'A conexão caiu. Peça para conectar você de novo no outro aparelho.' : 'Sem resposta do outro aparelho…'),
+  const queda = c.caiu && h('div', { class: 'queda', role: 'status' }, h('p', {}, c.caiu === 'caiu' ? 'Você foi desconectado. Para voltar, peça um novo convite no outro aparelho.' : 'Sem resposta do outro aparelho…'),
     c.caiu === 'caiu' && botao('Ler o código de novo', () => entrar(), 'pequeno'));
   if (!m || !J || c.velho) {
     return tela('passagem espera', cartao(null, m?.cor || '#d9b566', h('h1', {}, m ? 'Conectado como ' : 'Conectado', m && h('strong', {}, m.nome)),
