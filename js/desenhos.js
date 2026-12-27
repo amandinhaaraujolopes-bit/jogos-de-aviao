@@ -14,6 +14,11 @@ const FIGURA = {
   11: '<path d="M12 72 8 34l22 18L50 14l20 38 22-18-4 38z"/><circle cx="8" cy="29" r="6" class="ouro"/><circle cx="50" cy="9" r="7" class="ouro"/><circle cx="92" cy="29" r="6" class="ouro"/><path d="M12 77h76v9H12z" class="ouro"/>',
   12: '<path d="M14 72V28l18 14V20l18 12 18-12v22l18-14v44z"/><path d="M46 2h8v8h8v8h-8v9h-8v-9h-8v-8h8z" class="ouro"/><path d="M14 77h72v10H14z" class="ouro"/>',
 };
+// Leques art déco do verso, em fileiras.
+const LEQUES = Array.from({ length: 6 }, (_, l) => Array.from({ length: 4 }, (_, c) => {
+  const x = 18.4 + c * 21.1, y = 30 + l * 21.4;
+  return [10.4, 7, 3.6].map(r => `<path d="M${x - r} ${y}a${r} ${r} 0 0 1 ${2 * r} 0"/>`).join('') + `<path d="M${x} ${y}v-10.4M${x} ${y}l-7.3-7.3M${x} ${y}l7.3-7.3"/>`;
+}).join('')).join('');
 export function carta(c) {
   const v = valor(c), n = naipe(c), t = VALORES[v];
   const vermelha = n % 2 === 1;
@@ -27,10 +32,11 @@ export function carta(c) {
 ${canto}${v >= 10 ? `<g transform="translate(0 0)">${meio}</g>` : meio}${canto2}</svg>`;
 }
 export const verso = () => `<svg class="carta" viewBox="0 0 100 145" aria-hidden="true">
-<defs><pattern id="trama" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="12" height="12" fill="#c9483a"/><path d="M0 0h12M0 0v12" stroke="#f3c9a0" stroke-width="2.4"/></pattern></defs>
-<rect x="1" y="1" width="98" height="143" rx="9" class="papel"/><rect x="8" y="8" width="84" height="129" rx="5" fill="url(#trama)"/>
-<circle cx="50" cy="72" r="22" fill="#fbf5e8"/><g transform="translate(31 53) scale(.38)" fill="#c9483a">${aviaoPath()}</g></svg>`;
-
+<rect x="1" y="1" width="98" height="143" rx="9" fill="#121014" stroke="#d9b566" stroke-width="1.6"/>
+<rect x="6.5" y="6.5" width="87" height="132" rx="5" fill="none" stroke="#d9b566" stroke-width="1"/>
+<g fill="none" stroke="#d9b566" stroke-width=".9" opacity=".75">${LEQUES}</g>
+<path d="M50 38 76 72.5 50 107 24 72.5z" fill="#121014" stroke="#d9b566" stroke-width="1.6"/><path d="M50 45 71 72.5 50 100 29 72.5z" fill="none" stroke="#d9b566" stroke-width=".8"/>
+<g fill="#e9cb86">${simbolo(0, 50, 72, 26)}</g></svg>`;
 // ---------- avião ----------
 function aviaoPath() {
   return '<path d="M96 4c-6-5-15-2-21 4L58 25 14 14l-8 8 36 19-18 19-14-2-6 6 18 9 9 18 6-6-2-14 19-18 19 36 8-8-11-44 17-17c6-6 9-15 4-21z" transform="translate(0 4)"/>';
@@ -46,7 +52,7 @@ const PONTOS = {
 const metade = (n, y) => PONTOS[n].map(([px, py]) => `<circle cx="${px}" cy="${py + y}" r="4.9"/>`).join('');
 // Peça em pé, centrada em 0,0, com "a" em cima. 50 de largura por 100 de altura.
 export const pecaG = (a, b) => `<g transform="translate(-25 -50)"><rect x="1" y="2.5" width="48" height="97" rx="7" class="sombra"/>
-<rect x="1" y="1" width="48" height="96" rx="7" class="osso"/><path d="M8 49.5h34" class="risco"/><circle cx="25" cy="49.5" r="3" class="pino"/>
+<rect x="1" y="1" width="48" height="96" rx="7" class="osso"/><path d="M8 49.5h34" class="risco"/><rect x="4.5" y="4.5" width="41" height="89" rx="4.5" class="friso"/><circle cx="25" cy="49.5" r="3" class="pino"/>
 <g class="pontos">${metade(a, 0)}${metade(b, 49)}</g></g>`;
 export const peca = ([a, b]) => `<svg class="peca" viewBox="-26 -51 52 102" role="img" aria-label="Peça ${a} e ${b}">${pecaG(a, b)}</svg>`;
 export const pontaSvg = n => `<svg class="ponta" viewBox="0 0 50 50" aria-hidden="true"><rect x="1" y="1" width="48" height="48" rx="7" class="osso"/><g class="pontos">${metade(n, 0)}</g></svg>`;
@@ -55,8 +61,8 @@ export const pontaSvg = n => `<svg class="ponta" viewBox="0 0 50 50" aria-hidden
 export const ICONES = {
   domino: `<svg viewBox="-60 -60 120 120" aria-hidden="true"><g transform="translate(-22 2) rotate(-14)">${pecaG(6, 5)}</g><g transform="translate(24 4) rotate(12)">${pecaG(3, 4)}</g></svg>`,
   pife: '',
-  dama: `<svg viewBox="0 0 120 120" aria-hidden="true"><path d="M10 10h50v50H10zM60 60h50v50H60z" fill="#7d4f32"/><path d="M60 10h50v50H60zM10 60h50v50H10z" fill="#edd9b5"/><g stroke="#10333d" stroke-width="3"><circle cx="35" cy="35" r="19" fill="#f0705a"/><circle cx="35" cy="35" r="11" fill="none"/><circle cx="85" cy="85" r="19" fill="#4cc7bd"/><circle cx="85" cy="85" r="11" fill="none"/></g></svg>`,
-  naval: `<svg viewBox="0 0 120 120" aria-hidden="true"><path d="M8 72h104L96 98H26z" fill="#10333d"/><path d="M34 52h52v20H34zM48 34h22v18H48z" fill="#5f7f89"/><path d="M57 14h5v20h-5zM86 60h20v5H86z" fill="#10333d"/><path d="M4 104q14-10 28 0t28 0 28 0 28 0" fill="none" stroke="#3b9bb0" stroke-width="6" stroke-linecap="round"/></svg>`,
+  dama: `<svg viewBox="0 0 120 120" aria-hidden="true"><path d="M4 4h56v56H4zM60 60h56v56H60z" fill="#1d1216"/><path d="M60 4h56v56H60zM4 60h56v56H4z" fill="#b8935a"/><path d="M4 4h112v112H4z" fill="none" stroke="#e9cb86" stroke-width="2"/><g transform="translate(32 32)"><circle r="27" fill="#ee5468" stroke="#0c0a0e" stroke-width="2"/><circle r="22.5" fill="none" stroke="#0c0a0e" stroke-width="9" stroke-dasharray="8.8 14.76"/><circle r="16.5" fill="#ee5468" stroke="#0c0a0e" stroke-width="1.6"/><circle r="12.5" fill="none" stroke="#0c0a0e" stroke-width="1"/></g><g transform="translate(88 88)"><circle r="27" fill="#f3ecdc" stroke="#0c0a0e" stroke-width="2"/><circle r="22.5" fill="none" stroke="#0c0a0e" stroke-width="9" stroke-dasharray="8.8 14.76"/><circle r="16.5" fill="#f3ecdc" stroke="#0c0a0e" stroke-width="1.6"/><circle r="12.5" fill="none" stroke="#0c0a0e" stroke-width="1"/></g></svg>`,
+  naval: `<svg viewBox="0 0 120 120" aria-hidden="true"><path d="M6 72h108L97 97H25z" fill="#e9cb86"/><path d="M32 52h54v18H32zM46 34h26v16H46z" fill="#b8954a"/><path d="M57 12h4v22h-4zM88 58h22v5H88zM10 60h20v5H10z" fill="#e9cb86"/><path d="M40 60h6m6 0h6m6 0h6" stroke="#121014" stroke-width="5"/><path d="M4 106q14-9 28 0t28 0 28 0 28 0" fill="none" stroke="#5c8fc0" stroke-width="4" stroke-linecap="round"/></svg>`,
 };
 ICONES.pife = `<svg viewBox="0 0 120 120" aria-hidden="true"><g transform="rotate(-14 60 110) translate(16 22) scale(.52)">${carta(25 + 13)}</g><g transform="rotate(12 60 110) translate(54 22) scale(.52)">${carta(26)}</g></svg>`
   .replaceAll('<svg class="carta', '<svg width="100" height="145" class="mini');

@@ -8,6 +8,8 @@ Jogos para 2 a 4 pessoas no mesmo iPad, sem internet: **Dominó**, **Pife**, **D
 3. Ainda com internet, abra **pelo ícone** e espere aparecer “✓ Pronto para jogar sem internet”.
 4. Teste: ligue o modo avião e abra de novo pelo ícone.
 
+Pelo ícone, o app já abre em tela cheia. Aberto direto no Safari, use o botão **Tela cheia** do menu.
+
 Jogadores, placar e partidas em andamento ficam guardados só no aparelho.
 
 ## Para quem mexe no código

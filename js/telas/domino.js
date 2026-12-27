@@ -6,12 +6,15 @@ export default {
   id: 'domino', nome: 'Dominó', min: 2, max: 4, secreto: true,
   regras: [
     'Cada um recebe 7 peças; o resto fica no monte.',
+    'Quem tem a bucha de sena (6–6) começa, jogando ela. Se ninguém tiver, quem começa é sorteado.',
     'Encaixe uma peça em uma das duas pontas da mesa.',
     'Sem jogada, compre do monte até conseguir jogar. Com o monte vazio, passe a vez.',
     'Vence quem ficar sem peças. Em duplas (1 e 3 contra 2 e 4), a dupla vence quando um dos dois bate.',
     'Jogo fechado: vence a menor soma de pontos na mão. Se der igual, é empate.',
   ],
   cria: R.cria,
+  sempreSorteia: true,
+  comoComeca: g => g.bucha ? 'tem a bucha de sena e começa' : 'começa, por sorteio (ninguém tem a bucha de sena)',
   quantos: (g, p) => plural(g.maos[p].length, 'peça', 'peças'),
 
   desenha(g, ctx) {
@@ -25,15 +28,15 @@ export default {
     let acoes;
     if (R.podeComprar(g)) acoes = [h('p', { class: 'dica' }, 'Você não tem jogada.'), botao('Comprar do monte', () => ctx.age(() => { R.compra(g); ctx.ui.sel = null; }), 'principal')];
     else if (R.podePassar(g)) acoes = [h('p', { class: 'dica' }, 'Você não tem jogada e o monte acabou.'), botao('Passar a vez', () => ctx.age(() => R.passa(g)), 'principal')];
-    else if (sel == null) acoes = h('p', { class: 'dica' }, 'Toque em uma peça para jogar.');
-    else if (!lados.length) acoes = h('p', { class: 'dica' }, 'Essa peça não encaixa em nenhuma ponta.');
+    else if (sel == null) acoes = h('p', { class: 'dica' }, !pontas && g.bucha ? 'Você começa: toque na bucha de sena.' : 'Toque em uma peça para jogar.');
+    else if (!lados.length) acoes = h('p', { class: 'dica' }, !pontas ? 'A saída é com a bucha de sena.' : 'Essa peça não encaixa em nenhuma ponta.');
     else if (!pontas || igual) acoes = botao('Jogar esta peça', () => jogar(lados.at(-1)), 'principal');
     else acoes = lados.map(l => h('button', { type: 'button', class: 'bt principal', 'data-lado': l, onclick: () => jogar(l) },
-      l === 'E' ? '◀ ' : '', 'Jogar no ', h('span', { class: 'bt-ponta', svg: pontaSvg(l === 'E' ? pontas[0] : pontas[1]) }), l === 'D' ? ' ▶' : ''));
+      l === 'E' ? '← ' : '', `Jogar no ${(l === 'E' ? pontas[0] : pontas[1]) ? '' : 'branco '}`, h('span', { class: 'bt-ponta', svg: pontaSvg(l === 'E' ? pontas[0] : pontas[1]) }), l === 'D' ? ' →' : ''));
 
     const mesa = h('div', { class: 'mesa-domino' });
     if (g.mesa.length) ctx.aoMedir(() => desenhaMesa(mesa, g, lados, jogar));
-    else mesa.append(h('p', { class: 'mesa-vazia' }, 'Mesa vazia: comece com a peça que quiser.'));
+    else mesa.append(h('p', { class: 'mesa-vazia' }, g.bucha ? 'Mesa vazia: saia com a bucha de sena.' : 'Mesa vazia: comece com a peça que quiser.'));
 
     return [
       h('div', { class: 'info-mesa' }, g.monte.length ? `Monte: ${plural(g.monte.length, 'peça', 'peças')}` : 'Monte vazio'),
@@ -99,7 +102,7 @@ function desenhaMesa(el, g, lados, jogar) {
   for (let lim = 3; lim <= 20; lim++) {
     const pos = posicoes(g.mesa, g.centro, lim);
     const [x0, y0, x1, y1] = caixa(pos);
-    const esc = Math.min(L / (x1 - x0), A / (y1 - y0), 46);
+    const esc = Math.min(L / (x1 - x0), A / (y1 - y0), 56);
     if (!melhor || esc > melhor.esc + .01) melhor = { pos, esc, x0, y0, w: x1 - x0, h: y1 - y0 };
   }
   const { pos, esc, x0, y0, w, h: alt } = melhor;

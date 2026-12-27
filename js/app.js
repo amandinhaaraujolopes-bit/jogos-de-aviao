@@ -26,13 +26,27 @@ function tela(classe, ...filhos) {
 }
 const etiqueta = (j, classe = '') => h('span', { class: `etiqueta ${classe}`, style: { '--cor': j.cor } }, j.nome);
 
+// ---------- tela cheia ----------
+// Aberto pelo ícone, o app já ocupa a tela toda. No Safari, o botão esconde as barras.
+const raiz = document.documentElement;
+const cheia = () => document.fullscreenElement || document.webkitFullscreenElement;
+const instalado = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+const podeTelaCheia = () => !instalado() && !cheia() && !!(raiz.requestFullscreen || raiz.webkitRequestFullscreen);
+function telaCheia() {
+  try { Promise.resolve((raiz.requestFullscreen || raiz.webkitRequestFullscreen).call(raiz)).catch(() => {}); } catch { /* o navegador não deixou */ }
+}
+for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => {
+  raiz.classList.toggle('cheia', !!cheia());
+  if (app.className === 'menu') menu();
+});
+
 // ---------- menu ----------
 function menu() {
   atual = null; revelado = false; ui = {};
   if (dados.jogadores.length < 2) return cadastro();
   tela('menu',
     h('header', { class: 'topo-menu' }, h('div', { class: 'marca' }, h('span', { class: 'aviao', svg: aviao() }), h('h1', {}, 'Jogos de Avião')),
-      h('div', { class: 'acoes' }, botao('Jogadores', cadastro), botao('Placar', placar))),
+      h('div', { class: 'acoes' }, podeTelaCheia() && botao('Tela cheia', telaCheia, '', { id: 'tela-cheia' }), botao('Jogadores', cadastro), botao('Placar', placar))),
     h('div', { class: 'quem' }, dados.jogadores.map(j => etiqueta(j))),
     h('div', { class: 'bilhetes' }, JOGOS.map(J => {
       const p = dados.partidas[J.id];
@@ -128,10 +142,10 @@ function preparar(J) {
   mostra();
 }
 function comecar(J, ids, duplas) {
-  const k = ids.indexOf(dados.ultimoInicio[J.id]);
+  const k = J.sempreSorteia ? -1 : ids.indexOf(dados.ultimoInicio[J.id]);
   const inicio = k < 0 ? sorteia(ids.length) : (k + 1) % ids.length;
   const g = J.cria({ n: ids.length, inicio, duplas });
-  g.log.push({ p: inicio, texto: k < 0 ? 'começa, por sorteio' : 'começa esta partida' });
+  g.log.push({ p: g.inicio, texto: J.comoComeca?.(g) ?? (k < 0 ? 'começa, por sorteio' : 'começa esta partida') });
   dados.partidas[J.id] = { ids: [...ids], g };
   salva();
   abrir(J);

@@ -7,8 +7,20 @@ import * as N from '../js/regras/naval.js';
 import { sorteia, resumo } from '../js/regras/comum.js';
 
 // ---------- dominó ----------
+const comBucha = {};
 function partidaDomino(n, duplas, inicio) {
   const g = D.cria({ n, duplas, inicio });
+  const dono = g.maos.findIndex(m => m.some(t => t.join() === '6,6'));
+  assert.equal(g.vez, dono >= 0 ? dono : inicio, 'começa a bucha de sena, senão o sorteado');
+  assert.equal(g.inicio, g.vez);
+  if (n === 4) assert.ok(dono >= 0);
+  if (dono >= 0) {
+    const op = g.maos[dono].filter(t => D.lados(g, t).length);
+    assert.deepEqual(op, [[6, 6]], 'sai com a bucha');
+    const outra = g.maos[dono].findIndex(t => t.join() !== '6,6');
+    assert.throws(() => D.joga(g, outra, 'D'));
+  } else assert.equal(g.maos[g.vez].filter(t => D.lados(g, t).length).length, 7);
+  comBucha[n] = (comBucha[n] || 0) + (dono >= 0);
   assert.deepEqual(g.maos.map(m => m.length), Array(n).fill(7));
   assert.equal(g.monte.length, 28 - 7 * n);
   let passos = 0;
@@ -62,6 +74,10 @@ test('dominó fechado: menor pontuação, duplas somadas e empates', () => {
   assert.deepEqual(quaseFechado(true, maos()).vencedores, [1, 3]); // 15 x 12
   assert.deepEqual(quaseFechado(false, [[[0, 0], [1, 1]], [[1, 1]], [[6, 6]], [[5, 5]]]).vencedores, []);
   assert.deepEqual(quaseFechado(true, [[[0, 0], [1, 1]], [[1, 1]], [[5, 5]], [[5, 5]]]).vencedores, []);
+});
+
+test('dominó: com 2 e 3 acontecem os dois casos (bucha na mão e bucha no monte)', () => {
+  assert.ok(comBucha[2] > 0 && comBucha[2] < 400); assert.ok(comBucha[3] > 0 && comBucha[3] < 400); assert.equal(comBucha[4], 800);
 });
 
 // ---------- pife ----------

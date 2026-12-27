@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
 const raiz = new URL('../', import.meta.url);
-const TIPOS = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', webmanifest: 'application/manifest+json' };
+const TIPOS = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', woff2: 'font/woff2', webmanifest: 'application/manifest+json' };
 const servidor = createServer(async (q, r) => {
   const c = q.url.split('?')[0].slice(1) || 'index.html';
   try { const b = await readFile(new URL(c, raiz)); r.setHeader('content-type', TIPOS[c.split('.').pop()] || 'text/plain'); r.end(b); }
@@ -157,7 +157,11 @@ if (roda('domino')) for (const [n, duplas] of [[2], [3], [4], [4, true]]) {
     if (k) await p.click('text=Jogar de novo');
     const antes = await estado(p);
     assert.equal(antes.partidas.domino.g.duplas, !!duplas);
-    if (k) assert.equal(antes.partidas.domino.g.inicio, k0(antes.ultimoInicio.domino, n), 'começa o jogador seguinte');
+    const { g } = antes.partidas.domino;
+    const dono = g.maos.findIndex(m => m.some(t => t.join() === '6,6'));
+    assert.equal(g.bucha, dono >= 0);
+    if (dono >= 0) assert.equal(g.vez, dono, 'começa quem tem a bucha de sena');
+    assert.match(await p.textContent('.passagem'), dono >= 0 ? /tem a bucha de sena e começa/ : /por sorteio/);
     assert.ok(await joga(p, 'domino', 400, k ? -9 : 12));
     const d = await estado(p), soma = Object.values(d.vitorias.domino || {}).reduce((a, b) => a + b, 0);
     assert.equal(soma + (d.empates.domino || 0) * (duplas ? 2 : 1), (k + 1) * (duplas ? 2 : 1), 'placar');
@@ -166,7 +170,6 @@ if (roda('domino')) for (const [n, duplas] of [[2], [3], [4], [4, true]]) {
   await semFalhas(p, `dominó com ${n}${duplas ? ' em duplas' : ''}: 4 partidas`);
   await p.context().close();
 }
-function k0(ultimo, n) { return ultimo % n; } // ids 1..n, posições 0..n-1
 
 // 2. Pife com 2, 3 e 4: jogadas ao acaso e depois uma batida preparada
 if (roda('pife')) for (const n of [2, 3, 4]) {
@@ -200,6 +203,9 @@ if (roda('pife')) for (const n of [2, 3, 4]) {
   }
   const d = await estado(p);
   assert.equal(Object.values(d.vitorias.pife).reduce((a, b) => a + b, 0), 1);
+  await p.click('text=Jogar de novo');
+  const nova = await estado(p);
+  assert.equal(nova.partidas.pife.g.inicio, nova.ultimoInicio.pife % n, 'começa o jogador seguinte'); // ids 1..n
   await semFalhas(p, `pife com ${n}`);
   await p.context().close();
 }
@@ -263,8 +269,8 @@ if (roda('outros')) for (const jogo of ['dama', 'naval']) {
 // 5. Sem internet: com o servidor desligado, o app abre e joga
 if (roda('offline')) {
   const lista = await readFile(new URL('sw.js', raiz), 'utf8');
-  for (const dir of ['js', 'js/regras', 'js/telas', 'icons'])
-    for (const f of await readdir(new URL(dir, raiz))) if (f.includes('.')) assert.ok(lista.includes(`'${dir}/${f}'`), `${dir}/${f} fora do sw.js`);
+  for (const dir of ['js', 'js/regras', 'js/telas', 'icons', 'fontes'])
+    for (const f of await readdir(new URL(dir, raiz))) if (/\.(js|png|woff2)$/.test(f)) assert.ok(lista.includes(`'${dir}/${f}'`), `${dir}/${f} fora do sw.js`);
   const p = await abre(4);
   await p.waitForFunction(() => /Pronto/.test(document.getElementById('offline').textContent));
   await foto(p, 'menu');

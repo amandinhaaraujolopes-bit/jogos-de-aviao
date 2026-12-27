@@ -6,13 +6,20 @@ export function todasPecas() {
   return t;
 }
 
+const ehBucha = ([a, b]) => a === 6 && b === 6;
+
+// Começa quem tem a bucha de sena (6–6), e sai com ela.
+// Se ela ficou no monte, vale o início sorteado que veio em "inicio".
 export function cria({ n, inicio = 0, duplas = false, rnd = sorteia }) {
   exige(n >= 2 && n <= 4, 'Dominó é para 2 a 4 jogadores');
   exige(!duplas || n === 4, 'Duplas só com 4 jogadores');
   const pecas = embaralha(todasPecas(), rnd);
-  const g = base(n, inicio);
+  const maos = Array.from({ length: n }, () => pecas.splice(0, 7));
+  const dono = maos.findIndex(m => m.some(ehBucha));
+  const g = base(n, dono >= 0 ? dono : inicio);
+  g.bucha = dono >= 0;
   g.duplas = duplas;
-  g.maos = Array.from({ length: n }, () => pecas.splice(0, 7));
+  g.maos = maos;
   g.monte = pecas;
   g.mesa = [];        // peças viradas no sentido da mesa: [esquerda, direita]
   g.centro = 0;       // posição da primeira peça jogada dentro de g.mesa
@@ -24,7 +31,7 @@ export const pontas = g => g.mesa.length ? [g.mesa[0][0], g.mesa.at(-1)[1]] : nu
 
 export function lados(g, [a, b]) {
   const p = pontas(g);
-  if (!p) return ['D'];
+  if (!p) return g.bucha && !ehBucha([a, b]) ? [] : ['D'];
   const r = [];
   if (a === p[0] || b === p[0]) r.push('E');
   if (a === p[1] || b === p[1]) r.push('D');
