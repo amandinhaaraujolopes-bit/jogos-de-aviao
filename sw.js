@@ -1,11 +1,11 @@
 // Guarda o app inteiro no aparelho para funcionar sem internet.
 // Ao mudar qualquer arquivo, aumente VERSAO para os aparelhos baixarem de novo.
-const VERSAO = 'jogos-v2';
+const VERSAO = 'jogos-v3';
 const ARQUIVOS = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
   'fontes/bodoni.woff2', 'fontes/jost.woff2',
   'icons/icone-180.png', 'icons/icone-192.png', 'icons/icone-512.png',
-  'js/app.js', 'js/dados.js', 'js/ui.js', 'js/desenhos.js',
+  'js/app.js', 'js/dados.js', 'js/ui.js', 'js/desenhos.js', 'js/rede.js', 'js/qr.js', 'libs/qrcode.js', 'libs/jsQR.js',
   'js/regras/comum.js', 'js/regras/domino.js', 'js/regras/pife.js', 'js/regras/dama.js', 'js/regras/naval.js',
   'js/telas/domino.js', 'js/telas/pife.js', 'js/telas/dama.js', 'js/telas/naval.js',
 ];

@@ -38,3 +38,6 @@ export function base(n, inicio) {
 export function exige(cond, msg) {
   if (!cond) throw new Error(msg);
 }
+
+export const copia = x => JSON.parse(JSON.stringify(x));
+export const escondidas = lista => lista.map(() => null);

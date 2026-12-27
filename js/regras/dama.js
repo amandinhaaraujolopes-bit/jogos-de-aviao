@@ -1,4 +1,4 @@
-import { anota, passaVez, base, exige } from './comum.js';
+import { anota, passaVez, base, exige, copia } from './comum.js';
 
 // Regras brasileiras. Casas 0..63 (linha*8+coluna); joga-se nas escuras.
 // Casa: 0 vazia, 1 pedra do jogador 0, 2 pedra do jogador 1, 3 e 4 damas.
@@ -99,3 +99,6 @@ function registra(g) {
 export function empata(g) {
   g.fim = { motivo: 'acordo', vencedores: [] };
 }
+
+export const visao = g => copia(g); // não há nada secreto
+export const acoes = { joga: (g, p, caminho) => { exige(Array.isArray(caminho), 'Jogada inválida'); joga(g, caminho); }, empata: g => empata(g) };

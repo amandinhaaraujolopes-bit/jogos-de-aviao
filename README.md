@@ -12,11 +12,22 @@ Pelo ícone, o app já abre em tela cheia. Aberto direto no Safari, use o botão
 
 Jogadores, placar e partidas em andamento ficam guardados só no aparelho.
 
+## Cada um no seu aparelho
+Funciona entre iPad, iPhone e Android que estejam **no mesmo Wi-Fi**, mesmo sem internet (o app precisa já estar guardado em cada aparelho).
+1. No aparelho que vai comandar: **Vários aparelhos** → **Conectar** ao lado do nome.
+2. No outro aparelho: **Entrar na partida de outro aparelho** e aponte a câmera para o código.
+3. Vire a tela dele para a câmera do primeiro. Conectou: não precisa mais de câmera.
+4. Comece o jogo normalmente. Quem não conectou joga no aparelho principal, com a tela de passagem.
+
+Se a rede não deixar ou alguém cair, a partida continua no aparelho que comanda.
+
 ## Para quem mexe no código
 Não há etapa de montagem: são arquivos estáticos.
 - `js/regras/`: regras puras, sem tela. O `log` é público: nunca anotar ali algo secreto.
 - `js/telas/`: o desenho de cada jogo. Só é chamado depois do toque em “Sou [nome], mostrar”.
 - `js/app.js`: menu, passagem, placar e troca de vez.
+- `js/rede.js`, `js/qr.js`: ligação direta entre aparelhos (WebRTC, sem servidor) e códigos QR. O aparelho que comanda valida as jogadas e envia a cada um só a sua `visao`.
+- `libs/`: qrcode-generator (MIT) e jsQR (Apache 2.0).
 - `sw.js`: uso sem internet. **Ao mudar qualquer arquivo, aumente `VERSAO`.**
 
 `npm start` abre em http://localhost:8080. `npm test` testa as regras. `npm run test:telas` joga partidas inteiras no navegador (precisa do Playwright).

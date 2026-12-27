@@ -12,22 +12,23 @@ export default {
     'Vence quem ficar sem peças. Em duplas (1 e 3 contra 2 e 4), a dupla vence quando um dos dois bate.',
     'Jogo fechado: vence a menor soma de pontos na mão. Se der igual, é empate.',
   ],
-  cria: R.cria,
+  cria: R.cria, visao: R.visao, acoes: R.acoes,
   sempreSorteia: true,
   comoComeca: g => g.bucha ? 'tem a bucha de sena e começa' : 'começa, por sorteio (ninguém tem a bucha de sena)',
   quantos: (g, p) => plural(g.maos[p].length, 'peça', 'peças'),
 
   desenha(g, ctx) {
-    const mao = g.maos[g.vez];
-    const sel = ctx.ui.sel;
+    const mao = g.maos[ctx.eu], minha = ctx.minha;
+    const sel = minha ? ctx.ui.sel : null;
     const lados = sel != null ? R.lados(g, mao[sel]) : [];
     const pontas = R.pontas(g);
-    const jogar = lado => ctx.age(() => R.joga(g, sel, lado));
+    const jogar = lado => ctx.age('joga', sel, lado);
     const igual = pontas && pontas[0] === pontas[1];
 
     let acoes;
-    if (R.podeComprar(g)) acoes = [h('p', { class: 'dica' }, 'Você não tem jogada.'), botao('Comprar do monte', () => ctx.age(() => { R.compra(g); ctx.ui.sel = null; }), 'principal')];
-    else if (R.podePassar(g)) acoes = [h('p', { class: 'dica' }, 'Você não tem jogada e o monte acabou.'), botao('Passar a vez', () => ctx.age(() => R.passa(g)), 'principal')];
+    if (!minha) acoes = ctx.esperando();
+    else if (R.podeComprar(g)) acoes = [h('p', { class: 'dica' }, 'Você não tem jogada.'), botao('Comprar do monte', () => { ctx.ui.sel = null; ctx.age('compra'); }, 'principal')];
+    else if (R.podePassar(g)) acoes = [h('p', { class: 'dica' }, 'Você não tem jogada e o monte acabou.'), botao('Passar a vez', () => ctx.age('passa'), 'principal')];
     else if (sel == null) acoes = h('p', { class: 'dica' }, !pontas && g.bucha ? 'Você começa: toque na bucha de sena.' : 'Toque em uma peça para jogar.');
     else if (!lados.length) acoes = h('p', { class: 'dica' }, !pontas ? 'A saída é com a bucha de sena.' : 'Essa peça não encaixa em nenhuma ponta.');
     else if (!pontas || igual) acoes = botao('Jogar esta peça', () => jogar(lados.at(-1)), 'principal');
@@ -43,7 +44,7 @@ export default {
       mesa,
       h('div', { class: 'acoes' }, acoes),
       h('div', { class: 'mao-domino' }, mao.map((t, i) => h('button', {
-        type: 'button', class: `na-mao ${sel === i ? 'sel' : ''} ${R.lados(g, t).length ? '' : 'nao-serve'}`,
+        type: 'button', class: `na-mao ${sel === i ? 'sel' : ''} ${!minha || R.lados(g, t).length ? '' : 'nao-serve'}`, disabled: !minha,
         'data-peca': t.join('-'), 'aria-pressed': String(sel === i), 'aria-label': `Peça ${t[0]} e ${t[1]}`, svg: peca(t),
         onclick: () => { ctx.ui.sel = sel === i ? null : i; ctx.redesenha(); },
       }))),
@@ -66,20 +67,26 @@ const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 
 // ---------- desenho da mesa em zigue-zague ----------
 // Unidade = metade de uma peça. A direita cresce para baixo e a esquerda para cima.
+// Toda peça fica centralizada na metade em que encosta; as buchas ficam sempre atravessadas.
 export function posicoes(mesa, centro, limite) {
   const dupla = ([a, b]) => a === b;
   const pos = [];
   pos[centro] = { x: 0, y: 0, ang: dupla(mesa[centro]) ? 0 : -90 };
   const braco = (indices, sinal) => {
-    let x = dupla(mesa[centro]) ? .5 : 1, y = 0, d = 1, canto = false;
+    const c0 = dupla(mesa[centro]);
+    // (x, y): onde a próxima peça encosta; d: sentido da fileira
+    let x = c0 ? .5 : 1, y = 0, d = 1, antesDupla = c0, descendo = 0;
     for (const i of indices) {
-      const comp = dupla(mesa[i]) ? 1 : 2;
+      const du = dupla(mesa[i]), comp = du ? 1 : 2;
+      if (descendo >= 3) { // já desceu o bastante: volta para a horizontal, no sentido contrário
+        y -= .5; d = -d; x += d * (antesDupla ? 1 : .5); descendo = 0;
+      } else if (!descendo && d * x + comp > limite) { // acabou a fileira: desce a partir do meio da última metade
+        x -= d * .5; y += antesDupla ? 1 : .5; descendo = .001;
+      }
       let p;
-      if (canto) { p = { x: x + d * .5, y: y + 2.5, ang: 0 }; y += 3; d = -d; canto = false; }
-      else if (d * x + comp <= limite) {
-        p = { x: x + d * comp / 2, y, ang: comp === 1 ? 0 : d > 0 ? -90 : 90 };
-        x += d * comp;
-      } else { p = { x: x + d * .5, y: y + .5, ang: 0 }; canto = true; }
+      if (descendo) { p = { x, y: y + comp / 2, ang: du ? -90 : 0 }; y += comp; descendo += comp; }
+      else { p = { x: x + d * comp / 2, y, ang: du ? 0 : d > 0 ? -90 : 90 }; x += d * comp; }
+      antesDupla = du;
       pos[i] = { x: sinal * p.x, y: sinal * p.y, ang: p.ang };
     }
   };
@@ -96,15 +103,20 @@ export function caixa(pos) {
   }
   return c;
 }
+// Prefere a fileira mais reta; só dobra quando isso deixa as peças bem maiores.
+export function arruma(mesa, centro, L, A) {
+  const op = [];
+  for (let lim = 3; lim <= 40; lim++) {
+    const pos = posicoes(mesa, centro, lim);
+    const [x0, y0, x1, y1] = caixa(pos);
+    op.push({ pos, x0, y0, w: x1 - x0, h: y1 - y0, esc: Math.min(L / (x1 - x0), A / (y1 - y0), 56) });
+  }
+  const maior = Math.max(...op.map(o => o.esc));
+  return op.reverse().find(o => o.esc >= maior * .8);
+}
 function desenhaMesa(el, g, lados, jogar) {
   const L = el.clientWidth - 16, A = el.clientHeight - 16;
-  let melhor = null;
-  for (let lim = 3; lim <= 20; lim++) {
-    const pos = posicoes(g.mesa, g.centro, lim);
-    const [x0, y0, x1, y1] = caixa(pos);
-    const esc = Math.min(L / (x1 - x0), A / (y1 - y0), 56);
-    if (!melhor || esc > melhor.esc + .01) melhor = { pos, esc, x0, y0, w: x1 - x0, h: y1 - y0 };
-  }
+  const melhor = arruma(g.mesa, g.centro, L, A);
   const { pos, esc, x0, y0, w, h: alt } = melhor;
   const fim = g.mesa.length - 1;
   const pecas = g.mesa.map(([a, b], i) => {

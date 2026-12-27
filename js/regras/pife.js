@@ -1,4 +1,4 @@
-import { embaralha, sorteia, anota, passaVez, base, exige } from './comum.js';
+import { embaralha, sorteia, anota, passaVez, base, exige, copia, escondidas } from './comum.js';
 
 // Cada carta é um número de 0 a 103 (dois baralhos de 52).
 // valor: 0 = Ás, 1 = 2 ... 9 = 10, 10 = J, 11 = Q, 12 = K
@@ -115,3 +115,23 @@ export function ordenaNaipe(mao) {
 export function ordenaValor(mao) {
   mao.sort((a, b) => valor(a) - valor(b) || naipe(a) - naipe(b) || a - b);
 }
+
+// O que o jogador p pode ver: mãos dos outros, monte e descarte coberto viram null.
+export function visao(g, p) {
+  const v = copia(g);
+  v.monte = escondidas(v.monte);
+  v.descarte = v.descarte.map((c, i) => i === v.descarte.length - 1 ? c : null);
+  v.maos = v.maos.map((m, i) => i === p ? m : escondidas(m));
+  if (p !== g.vez && g.nova !== g.pega) v.nova = null;
+  return v;
+}
+// Troca a ordem da mão de p, sem mudar as cartas. Pode ser feita fora da vez.
+export function organiza(g, p, ordem) {
+  const igual = a => [...a].sort((x, y) => x - y).join();
+  exige(Array.isArray(ordem) && ordem.every(Number.isInteger) && igual(ordem) === igual(g.maos[p]), 'Mão diferente');
+  g.maos[p] = [...ordem];
+}
+export const acoes = {
+  compraMonte: g => compraMonte(g), pegaDescarte: g => pegaDescarte(g),
+  descarta: (g, p, c) => descarta(g, c), bate: g => bate(g), organiza,
+};

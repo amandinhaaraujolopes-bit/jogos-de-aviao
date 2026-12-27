@@ -1,4 +1,4 @@
-import { embaralha, sorteia, anota, passaVez, base, exige } from './comum.js';
+import { embaralha, sorteia, anota, passaVez, base, exige, copia, escondidas } from './comum.js';
 
 export function todasPecas() {
   const t = [];
@@ -88,3 +88,12 @@ function fecha(g) {
   g.fim = { motivo: 'fechado', pontos, vencedores: melhores.length === 1 ? melhores[0] : [] };
   return true;
 }
+
+// O que o jogador p pode ver: as peças dos outros e do monte viram null.
+export function visao(g, p) {
+  const v = copia(g);
+  v.monte = escondidas(v.monte);
+  if (v.fim?.motivo !== 'fechado') v.maos = v.maos.map((m, i) => i === p ? m : escondidas(m));
+  return v;
+}
+export const acoes = { joga: (g, p, i, lado) => joga(g, i, lado), compra: g => compra(g), passa: g => passa(g) };

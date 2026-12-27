@@ -269,7 +269,7 @@ if (roda('outros')) for (const jogo of ['dama', 'naval']) {
 // 5. Sem internet: com o servidor desligado, o app abre e joga
 if (roda('offline')) {
   const lista = await readFile(new URL('sw.js', raiz), 'utf8');
-  for (const dir of ['js', 'js/regras', 'js/telas', 'icons', 'fontes'])
+  for (const dir of ['js', 'js/regras', 'js/telas', 'icons', 'fontes', 'libs'])
     for (const f of await readdir(new URL(dir, raiz))) if (/\.(js|png|woff2)$/.test(f)) assert.ok(lista.includes(`'${dir}/${f}'`), `${dir}/${f} fora do sw.js`);
   const p = await abre(4);
   await p.waitForFunction(() => /Pronto/.test(document.getElementById('offline').textContent));

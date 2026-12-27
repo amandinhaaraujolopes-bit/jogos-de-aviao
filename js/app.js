@@ -1,7 +1,9 @@
 import { dados, salva, jogador, CORES } from './dados.js';
 import { h, botao, janela, fechaJanela, confirma, seguraToques } from './ui.js';
 import { ICONES, aviao } from './desenhos.js';
-import { resumo, sorteia } from './regras/comum.js';
+import { resumo, sorteia, copia } from './regras/comum.js';
+import { convida, responde, telaAcesa } from './rede.js';
+import { qrSvg, abreCamera } from './qr.js';
 import domino from './telas/domino.js';
 import pife from './telas/pife.js';
 import dama from './telas/dama.js';
@@ -10,15 +12,24 @@ import naval from './telas/naval.js';
 const JOGOS = [domino, pife, dama, naval];
 const app = document.getElementById('app');
 
-let atual = null;      // jogo aberto agora, ou null
+let atual = null;      // partida aberta na tela: { J, ids, g }, ou null
+let ativa = null;      // partida que os aparelhos ligados acompanham (igual a "atual", ou a última)
+let segurando = false; // carta sendo arrastada: a tela espera soltar para se redesenhar
+let pendente = false;
 let revelado = false;  // o jogador da vez tocou em "Sou eu, mostrar"? Nunca é guardado.
 let ui = {};           // seleção da tela, zerada a cada vez
 let medir = [];
 let offline = false;
 
+let mantemJanela = false;
+let camera = null;
+const fechaCamera = () => { camera?.fecha(); camera = null; };
+
 // Troca a tela inteira de uma vez só: o que estava antes sai no mesmo instante.
 function tela(classe, ...filhos) {
-  fechaJanela();
+  if (!mantemJanela) fechaJanela();
+  segurando = pendente = false;
+  fechaCamera();
   medir = [];
   app.className = classe;
   app.replaceChildren(...filhos.flat(Infinity).filter(Boolean));
@@ -44,9 +55,10 @@ for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEve
 function menu() {
   atual = null; revelado = false; ui = {};
   if (dados.jogadores.length < 2) return cadastro();
+  if (novaVersao && !remotos.size) return location.reload();
   tela('menu',
     h('header', { class: 'topo-menu' }, h('div', { class: 'marca' }, h('span', { class: 'aviao', svg: aviao() }), h('h1', {}, 'Jogos de Avião')),
-      h('div', { class: 'acoes' }, podeTelaCheia() && botao('Tela cheia', telaCheia, '', { id: 'tela-cheia' }), botao('Jogadores', cadastro), botao('Placar', placar))),
+      h('div', { class: 'acoes' }, podeTelaCheia() && botao('Tela cheia', telaCheia, '', { id: 'tela-cheia' }), botao(remotos.size ? `Aparelhos (${remotos.size + 1})` : 'Vários aparelhos', () => aparelhos(menu)), botao('Jogadores', cadastro), botao('Placar', placar))),
     h('div', { class: 'quem' }, dados.jogadores.map(j => etiqueta(j))),
     h('div', { class: 'bilhetes' }, JOGOS.map(J => {
       const p = dados.partidas[J.id];
@@ -84,7 +96,7 @@ function cadastro() {
     h('p', { class: 'erro', role: 'alert' }),
     h('div', { class: 'acoes' },
       lista.length < 4 && botao('+ Jogador', () => { lista.push({ id: null, nome: '', cor: livre() }); mostra(); }),
-      dados.jogadores.length >= 2 && botao('Cancelar', menu),
+      dados.jogadores.length >= 2 ? botao('Cancelar', menu) : botao('Entrar na partida de outro aparelho', () => entrar()),
       botao('Pronto', pronto, 'principal')));
   const pronto = () => {
     const nomes = lista.map(j => j.nome.trim());
@@ -100,7 +112,9 @@ function cadastro() {
         for (const [k, p] of Object.entries(dados.partidas)) if (p.ids.includes(id)) delete dados.partidas[k];
         for (const [k, x] of Object.entries(dados.ultimoInicio)) if (x === id) delete dados.ultimoInicio[k];
       }
-      salva(); menu();
+      for (const { id } of saiu) solta(id);
+      if (ativa && !ativa.ids.every(jogador)) ativa = null;
+      salva(); transmite(); menu();
     };
     if (saiu.length) confirma(`Tirar ${saiu.map(j => j.nome).join(' e ')}?`, 'As vitórias e as partidas em andamento de quem sai são apagadas.', 'Tirar', grava);
     else grava();
@@ -109,10 +123,12 @@ function cadastro() {
 }
 
 // ---------- placar ----------
-const tabela = (jogos) => h('div', { class: 'rolagem' }, h('table', { class: 'placar' },
-  h('thead', {}, h('tr', {}, h('th', {}, 'Vitórias'), dados.jogadores.map(j => h('th', {}, etiqueta(j))), h('th', {}, 'Empates'))),
-  h('tbody', {}, jogos.map(J => h('tr', {}, h('th', {}, J.nome), dados.jogadores.map(j => h('td', {}, String(dados.vitorias[J.id]?.[j.id] || 0))), h('td', { class: 'fraco' }, String(dados.empates[J.id] || 0)))),
-    jogos.length > 1 && h('tr', { class: 'total' }, h('th', {}, 'Total'), dados.jogadores.map(j => h('td', {}, String(JOGOS.reduce((s, J) => s + (dados.vitorias[J.id]?.[j.id] || 0), 0)))), h('td', {}, String(JOGOS.reduce((s, J) => s + (dados.empates[J.id] || 0), 0)))))));
+// Linhas do placar em formato simples, para também poder ir para os outros aparelhos.
+const linhas = jogos => jogos.map(J => ({ nome: J.nome, v: dados.jogadores.map(j => dados.vitorias[J.id]?.[j.id] || 0), e: dados.empates[J.id] || 0 }));
+const tabela = (jogos, nomes = dados.jogadores, ls = linhas(jogos)) => h('div', { class: 'rolagem' }, h('table', { class: 'placar' },
+  h('thead', {}, h('tr', {}, h('th', {}, 'Vitórias'), nomes.map(j => h('th', {}, etiqueta(j))), h('th', {}, 'Empates'))),
+  h('tbody', {}, ls.map(l => h('tr', {}, h('th', {}, l.nome), l.v.map(n => h('td', {}, String(n))), h('td', { class: 'fraco' }, String(l.e)))),
+    ls.length > 1 && h('tr', { class: 'total' }, h('th', {}, 'Total'), nomes.map((_, i) => h('td', {}, String(ls.reduce((t, l) => t + l.v[i], 0)))), h('td', {}, String(ls.reduce((t, l) => t + l.e, 0)))))));
 function placar() {
   tela('pagina', h('h1', {}, 'Placar'), tabela(JOGOS), h('div', { class: 'acoes' },
     botao('Zerar placar', () => confirma('Zerar o placar?', 'Todas as vitórias são apagadas.', 'Zerar', () => { dados.vitorias = {}; dados.empates = {}; salva(); placar(); })),
@@ -136,7 +152,8 @@ function preparar(J) {
       })),
       quatro && h('div', { class: 'modo' }, h('div', { class: 'acoes' }, botao('Individual', () => { duplas = false; mostra(); }, duplas ? '' : 'marcado'), botao('Duplas', () => { duplas = true; mostra(); }, duplas ? 'marcado' : '')),
         duplas && h('p', { class: 'times' }, etiqueta(jogador(ids[0])), ' e ', etiqueta(jogador(ids[2])), h('span', {}, ' contra '), etiqueta(jogador(ids[1])), ' e ', etiqueta(jogador(ids[3])))),
-      h('div', { class: 'acoes' }, botao('Voltar', menu), botao('Regras', () => regras(J)),
+      ids.some(id => remotos.has(id)) && h('p', { class: 'fraco' }, `Em outro aparelho: ${ids.filter(id => remotos.has(id)).map(id => jogador(id).nome).join(', ')}.`),
+      h('div', { class: 'acoes' }, botao('Voltar', menu), botao('Regras', () => regras(J)), botao('Cada um no seu aparelho', () => aparelhos(mostra)),
         botao('Começar', () => comecar(J, ids, quatro && duplas), 'principal', { disabled: !certo })));
   };
   mostra();
@@ -153,29 +170,38 @@ function comecar(J, ids, duplas) {
 const regras = J => janela(`Regras: ${J.nome}`, h('ul', { class: 'regras' }, J.regras.map(r => h('li', {}, r))));
 
 // ---------- partida ----------
+// Este aparelho guarda a partida inteira. Cada tela, aqui ou em outro aparelho,
+// recebe só a "visão" de um jogador, sem o que é segredo dos outros.
+const remotos = new Map(); // id do jogador -> ligação com o aparelho dele
+let convidado = null;      // quando este aparelho entrou na partida de outro
+
 function abrir(J) {
-  atual = J; revelado = !J.secreto; ui = {};
+  atual = ativa = { J, ...dados.partidas[J.id] };
+  revelado = false; ui = {};
+  transmite();
   mostraPartida();
 }
-function contexto() {
-  const J = atual, { ids, g } = dados.partidas[J.id];
-  const P = p => jogador(ids[p]);
-  return {
-    J, g, ids, P, ui, salva,
-    nome: p => P(p).nome, cor: p => P(p).cor, etiqueta: p => etiqueta(P(p)),
-    redesenha: mostraPartida,
-    aoMedir: f => medir.push(f),
-    // Toda jogada passa por aqui. Se a vez mudou, a tela já nasce escondida.
-    age(f) {
-      if (g.fim || dados.partidas[J.id]?.g !== g || (J.secreto && !revelado)) return;
-      const antes = g.vez;
-      f();
-      if (g.fim) termina(J, ids, g);
-      else if (g.vez !== antes) { ui = {}; if (J.secreto) { revelado = false; seguraToques(); } }
-      salva();
-      if (g.fim) final(J, ids, g); else mostraPartida();
-    },
-  };
+const locais = ({ ids }) => ids.map((_, p) => p).filter(p => !remotos.has(ids[p]));
+
+// Faz a jogada do jogador p na partida m. Vale para toques aqui e para os outros aparelhos.
+function aplica(m, p, nome, args) {
+  const { J, ids } = m;
+  if (m.g.fim || !Object.keys(J.acoes).includes(nome)) return false;
+  if (p !== m.g.vez && !J.livres?.includes(nome)) return false;
+  const g = copia(m.g);
+  try { J.acoes[nome](g, p, ...args); } catch { return false; }
+  const mudouVez = g.vez !== m.g.vez;
+  m.g = g;
+  if (dados.partidas[J.id]) dados.partidas[J.id].g = g;
+  if (g.fim) termina(J, ids, g);
+  if (m === atual && (mudouVez || g.fim)) {
+    ui = {};
+    if (revelado) seguraToques();
+    revelado = false;
+  }
+  salva();
+  transmite();
+  return true;
 }
 function termina(J, ids, g) {
   const v = dados.vitorias[J.id] ??= {};
@@ -185,69 +211,319 @@ function termina(J, ids, g) {
   delete dados.partidas[J.id];
 }
 
+// Tudo o que as telas dos jogos precisam. "g" já é a visão do jogador "eu".
+function contexto({ J, g, eu, P, age, emRede, juntos }) {
+  const ctx = {
+    J, g, eu, P, age, ui, emRede, juntos,
+    minha: !g.fim && g.vez === eu,
+    gira: emRede && eu === 1, // na dama, cada um vê as suas peças embaixo
+    nome: p => P(p).nome, cor: p => P(p).cor, etiqueta: p => etiqueta(P(p)),
+    redesenha: refaz,
+    aoMedir: f => medir.push(f),
+    esperando: (o = 'jogar') => h('p', { class: 'dica' }, `Esperando ${P(g.vez).nome} ${o}…`),
+    segura: s => { segurando = s; if (!s && pendente) refaz(); },
+  };
+  return ctx;
+}
+const refaz = () => convidado ? telaConvidado() : mostraPartida();
+
 const listaResumo = (ctx, itens) => h('ul', { class: 'resumo' }, itens.map(({ p, texto }) =>
   h('li', {}, p === null ? texto : [etiqueta(ctx.P(p)), ` ${texto}`])));
 
 function mostraPartida() {
-  const ctx = contexto(), { J, g } = ctx;
-  if (!revelado) return passagem(ctx);
-  const eu = ctx.P(g.vez);
-  const feitas = resumo(g, g.vez);
+  if (!atual) return;
+  if (segurando) { pendente = true; return; }
+  const m = atual, { J, ids, g } = m;
+  const P = p => jogador(ids[p]);
+  if (g.fim) return final(m);
+  const aqui = locais(m), vezAqui = aqui.includes(g.vez);
+  const so = aqui.length === 1 && aqui.length < ids.length; // só uma pessoa usa este aparelho
+  const eu = so ? aqui[0] : vezAqui ? g.vez : J.secreto ? null : 0;
+  const age = (nome, ...args) => {
+    if (m !== atual || eu === null || (J.secreto && !so && !revelado)) return;
+    aplica(m, eu, nome, args); mostraPartida();
+  };
+  const ctx = eu === null ? contexto({ J, g: J.visao(g, -1), eu: -1, P, age, emRede: true })
+    : contexto({ J, g: J.visao(g, eu), eu, P, age, emRede: so, juntos: aqui.length === ids.length });
+  const aviso = !vezAqui && remotos.get(ids[g.vez]).estado !== 'ligado' && quedaDe(ids[g.vez]);
+  if (eu === null) return espera(ctx, aviso);
+  if (J.secreto && !so && !revelado) return passagem(ctx);
+  desenha(ctx, { sair: menu, aviso, esconder: J.secreto && !so });
+}
+
+function desenha(ctx, { sair, aviso, esconder }) {
+  const { J, g, eu } = ctx, daVez = ctx.P(g.vez);
+  const feitas = resumo(g, eu);
   medir = [];
   const corpo = J.desenha(g, ctx);
   const m = medir;
+  mantemJanela = !esconder && ctx.emRede;
   tela(`partida ${J.id}`,
-    h('header', { class: 'barra', style: { '--cor': eu.cor } },
-      botao('Menu', menu, 'pequeno'),
-      h('h1', {}, 'Vez de ', h('strong', {}, eu.nome)),
-      h('div', { class: 'acoes' }, botao('Regras', () => regras(J), 'pequeno'), J.secreto && botao('Esconder', esconde, 'pequeno'))),
-    h('div', { class: 'todos' }, ctx.ids.map((_, p) => h('div', { class: `lugar ${p === g.vez ? 'vez' : ''}`, style: { '--cor': ctx.cor(p) } },
+    h('header', { class: `barra ${ctx.emRede && ctx.minha ? 'sua-vez' : ''}`, style: { '--cor': daVez.cor } },
+      botao(convidado ? 'Sair' : 'Menu', sair, 'pequeno'),
+      h('h1', {}, ctx.emRede && ctx.minha ? 'Sua vez, ' : 'Vez de ', h('strong', {}, daVez.nome)),
+      h('div', { class: 'acoes' }, botao('Regras', () => regras(J), 'pequeno'), esconder && botao('Esconder', esconde, 'pequeno'))),
+    h('div', { class: 'todos' }, g.log && Array.from({ length: g.n }, (_, p) => h('div', { class: `lugar ${p === g.vez ? 'vez' : ''}`, style: { '--cor': ctx.cor(p) } },
       h('b', {}, ctx.nome(p)), h('span', {}, J.quantos(g, p)), g.duplas && h('small', {}, `Dupla ${p % 2 + 1}`)))),
+    aviso,
     J.secreto && feitas.length > 0 && h('details', { class: 'desde' }, h('summary', {}, h('span', {}, 'Última jogada: '), ctx.nome(feitas.at(-1).p ?? g.vez), ' ', feitas.at(-1).texto), listaResumo(ctx, feitas)),
-    h('section', { class: 'jogo-area' }, corpo));
+    h('section', { class: 'jogo-area' }, corpo),
+    h('p', { class: 'vire' }, 'Vire o aparelho em pé para jogar.'));
+  mantemJanela = false;
   medir = m;
   medir.forEach(f => f());
 }
 
+const aparelho = /iPhone|Android.*Mobile/.test(navigator.userAgent) ? 'celular' : /Android/.test(navigator.userAgent) ? 'tablet' : 'iPad';
+const cartao = (J, cor, ...dentro) => h('div', { class: 'cartao-embarque', style: { '--cor': cor } },
+  h('div', { class: 'canhoto' }, h('span', { class: 'aviao', svg: aviao() }), h('span', {}, J ? J.nome : 'Jogos')),
+  h('div', { class: 'principal-embarque' }, dentro));
+const desde = (ctx, itens, titulo) => h('div', { class: 'desde-ultima' }, h('h2', {}, titulo), itens.length ? listaResumo(ctx, itens) : h('p', {}, 'Nenhuma jogada ainda.'));
+
 // Tela de passagem: não recebe nem desenha peças, cartas ou navios.
 function passagem(ctx) {
-  const { J, g } = ctx, eu = ctx.P(g.vez), itens = resumo(g, g.vez);
-  tela('passagem', h('div', { class: 'cartao-embarque', style: { '--cor': eu.cor } },
-    h('div', { class: 'canhoto' }, h('span', { class: 'aviao', svg: aviao() }), h('span', {}, J.nome)),
-    h('div', { class: 'principal-embarque' },
-      h('h1', {}, 'Passe o iPad para ', h('strong', {}, eu.nome)),
-      h('div', { class: 'desde-ultima' }, h('h2', {}, 'Desde a sua última vez'), itens.length ? listaResumo(ctx, itens) : h('p', {}, 'Nenhuma jogada ainda.')),
-      botao(`Sou ${eu.nome}, mostrar`, () => { revelado = true; ui = {}; seguraToques(); mostraPartida(); }, 'principal grande', { id: 'mostrar' }))),
+  const { J, g } = ctx, eu = ctx.P(g.vez);
+  tela('passagem', cartao(J, eu.cor,
+    h('h1', {}, `Passe o ${aparelho} para `, h('strong', {}, eu.nome)),
+    desde(ctx, resumo(g, g.vez), 'Desde a sua última vez'),
+    botao(`Sou ${eu.nome}, mostrar`, () => { revelado = true; ui = {}; seguraToques(); mostraPartida(); }, 'principal grande', { id: 'mostrar' })),
   botao('Menu', menu, 'pequeno'));
+}
+// Vez de alguém em outro aparelho, com várias pessoas usando este: nada secreto aqui.
+function espera(ctx, aviso) {
+  const { J, g } = ctx, eu = ctx.P(g.vez);
+  tela('passagem espera', cartao(J, eu.cor, h('h1', {}, 'Vez de ', h('strong', {}, eu.nome), 'em outro aparelho'),
+    aviso, desde(ctx, g.log.slice(-6), 'Últimas jogadas')), botao('Menu', menu, 'pequeno'));
 }
 
 function esconde() {
-  if (!atual?.secreto || !revelado || !dados.partidas[atual.id]) return;
-  revelado = false; ui = {};
+  if (!atual || atual.g.fim || !atual.J.secreto || !revelado) return;
+  revelado = false; ui = {}; segurando = false;
   mostraPartida();
 }
-// Trocar de app ou apagar a tela também esconde a mão.
+// Trocar de app ou apagar a tela também esconde a mão, se o aparelho é dividido.
 document.addEventListener('visibilitychange', () => { if (document.hidden) esconde(); });
 window.addEventListener('pagehide', esconde);
 
-function final(J, ids, g) {
-  const ctx = { nome: p => jogador(ids[p]).nome, cor: p => jogador(ids[p]).cor, etiqueta: p => etiqueta(jogador(ids[p])), ui: {} };
-  const v = g.fim.vencedores;
-  atual = null; revelado = false; ui = {};
+function vitoria(ctx) {
+  const v = ctx.g.fim.vencedores;
+  return h('h1', {}, v.length ? ['Vitória de ', v.map((p, i) => [i ? ' e ' : '', ctx.etiqueta(p)])] : 'Empate!');
+}
+function final(m) {
+  const { J, ids, g } = m, P = p => jogador(ids[p]);
+  ui = {}; revelado = false;
+  const ctx = contexto({ J, g, eu: 0, P, age() {} });
   seguraToques();
-  tela('final',
-    h('h1', {}, v.length ? ['Vitória de ', v.map((p, i) => [i ? ' e ' : '', ctx.etiqueta(p)])] : 'Empate!'),
-    J.final(g, ctx),
-    J.id === 'dama' && J.desenha(g, ctx),
-    tabela([J]),
+  tela('final', vitoria(ctx), J.final(g, ctx), J.id === 'dama' && J.desenha(g, ctx), tabela([J]),
     h('div', { class: 'acoes' }, botao('Menu', menu), botao('Jogar de novo', () => comecar(J, ids, g.duplas), 'principal')));
 }
 
-let espera;
-window.addEventListener('resize', () => { clearTimeout(espera); espera = setTimeout(() => medir.forEach(f => f()), 80); });
+// ---------- vários aparelhos: quem comanda ----------
+const VERSAO_REDE = 1;
+function pacote(id) {
+  const nomes = dados.jogadores.map(({ nome, cor }) => ({ nome, cor }));
+  const p = ativa ? ativa.ids.indexOf(id) : -1;
+  const base = { t: 'estado', versao: VERSAO_REDE, nome: jogador(id).nome, cor: jogador(id).cor };
+  if (p < 0) return base;
+  const { J, ids, g } = ativa;
+  return { ...base, jogo: J.id, eu: p, g: J.visao(g, p), mesa: ids.map(i => { const { nome, cor } = jogador(i); return { nome, cor }; }),
+    placar: { nomes, linhas: linhas([J]) } };
+}
+function transmite() {
+  for (const [id, lig] of remotos) lig.manda(pacote(id));
+}
+function solta(id) {
+  remotos.get(id)?.fecha();
+  remotos.delete(id);
+  if (!remotos.size) telaAcesa(false);
+}
+function liga(id, lig) {
+  remotos.get(id)?.fecha();
+  remotos.set(id, lig);
+  telaAcesa(true);
+  const atualiza = () => { if (app.classList.contains('aparelhos')) aparelhos(voltaDosAparelhos); else if (atual && !atual.g.fim) mostraPartida(); };
+  lig.aoMudar = e => { if (e === 'ligado') lig.manda(pacote(id)); atualiza(); };
+  lig.aoReceber = m => {
+    if (m.t === 'tchau') { lig.fecha(); lig.estado = 'caiu'; return atualiza(); }
+    if (m.t !== 'acao' || !ativa || m.jogo !== ativa.J.id || !Array.isArray(m.args)) return;
+    // cada aparelho só joga pelo seu jogador, e a jogada é conferida pelas regras daqui
+    if (aplica(ativa, ativa.ids.indexOf(id), m.nome, m.args)) { if (atual === ativa) mostraPartida(); else if (app.className === 'menu') menu(); }
+    else lig.manda(pacote(id));
+  };
+  lig.manda(pacote(id));
+}
+// Aviso de que o aparelho de alguém parou de responder.
+function quedaDe(id) {
+  const { nome } = jogador(id), caiu = remotos.get(id).estado === 'caiu';
+  return h('div', { class: 'queda', role: 'status' }, h('p', {}, caiu ? `O aparelho de ${nome} se desconectou.` : `Sem resposta do aparelho de ${nome}…`),
+    caiu && botao('Conectar de novo', () => convite(id, () => atual ? mostraPartida() : menu()), 'pequeno'),
+    caiu && botao(`${nome} joga aqui`, () => { solta(id); revelado = false; ui = {}; mostraPartida(); }, 'pequeno'));
+}
+
+let voltaDosAparelhos;
+function aparelhos(volta = menu) {
+  voltaDosAparelhos = volta;
+  const ESTADO = { ligado: 'Conectado', instavel: 'Sem resposta…', caiu: 'Desconectado', abrindo: 'Conectando…' };
+  tela('pagina aparelhos', h('h1', {}, 'Cada um no seu aparelho'),
+    h('p', { class: 'fraco' }, 'iPad, iPhone e Android, todos no mesmo Wi-Fi. Conecte quem vai jogar em outro aparelho; quem não conectar joga neste.'),
+    h('div', { class: 'escolha' }, dados.jogadores.map(j => {
+      const lig = remotos.get(j.id);
+      return h('div', { class: `escolhido linha-aparelho ${lig ? 'sel' : ''}`, style: { '--cor': j.cor } }, etiqueta(j),
+        h('span', { class: 'situacao' }, lig ? ESTADO[lig.estado] : 'Neste aparelho'),
+        lig?.ligado ? botao('Desconectar', () => { solta(j.id); aparelhos(volta); }, 'pequeno')
+          : botao(lig ? 'Conectar de novo' : 'Conectar', () => convite(j.id, () => aparelhos(volta)), 'pequeno', { 'data-conectar': j.nome }));
+    })),
+    h('p', { class: 'fraco' }, 'Deixe este aparelho aberto e com a tela acesa: é ele que guarda a partida.'),
+    h('div', { class: 'acoes' }, !remotos.size && botao('Entrar na partida de outro aparelho', () => entrar()), botao('Pronto', volta, 'principal')));
+}
+
+const semRede = e => /sem rede/.test(e?.message) ? 'Este aparelho não está em nenhum Wi-Fi. Entre na mesma rede dos outros e tente de novo.' : 'Não consegui abrir a conexão neste aparelho.';
+const caixaCodigo = (rotulo, codigo) => h('details', { class: 'sem-camera' }, h('summary', {}, 'Sem câmera?'), rotulo && h('p', {}, rotulo),
+  codigo && botao('Copiar código', async e => { const b = e.currentTarget; try { await navigator.clipboard.writeText(codigo); b.textContent = 'Copiado'; } catch { b.textContent = 'Não deu para copiar'; } }, 'pequeno', { 'data-codigo': codigo }));
+
+// Mostra o convite e, ao mesmo tempo, lê a resposta com a câmera da frente.
+let tentativa = 0;
+async function convite(id, volta, lado = 'user') {
+  const { nome, cor } = jogador(id), esta = ++tentativa;
+  const vale = () => esta === tentativa && app.classList.contains('convite');
+  let c = null, feito = false;
+  const sai = () => { tentativa++; if (!feito) c?.lig.fecha(); volta(); };
+  const qr = h('div', { class: 'qr' }, h('p', {}, 'Preparando…')), ve = h('div', { class: 'visor' }, h('p', {}, 'Abrindo a câmera…'));
+  const aviso = h('p', { class: 'erro', role: 'alert' });
+  const troca = botao('Trocar câmera', () => { c?.lig.fecha(); convite(id, volta, lado === 'user' ? 'environment' : 'user'); }, 'pequeno');
+  const extra = h('div', {});
+  tela('pagina convite', h('h1', {}, 'Conectar ', etiqueta({ nome, cor })),
+    h('div', { class: 'par' }, h('div', {}, h('h2', {}, '1. Leia este código'), h('p', {}, `No aparelho de ${nome}, com a câmera ou em “Entrar na partida de outro aparelho”.`), qr),
+      h('div', {}, h('h2', {}, '2. Mostre a resposta'), h('p', {}, `Vire a tela de ${nome} para a câmera deste aparelho.`), ve, h('div', { class: 'acoes' }, troca))),
+    aviso, extra, h('div', { class: 'acoes' }, botao('Cancelar', sai)));
+  // a câmera vem antes do convite: com ela ligada o navegador informa o endereço na rede
+  let cam = null;
+  try { cam = await abreCamera(lado); } catch { /* segue sem câmera */ }
+  if (!vale()) return cam?.fecha();
+  camera = cam;
+  ve.replaceChildren(cam ? cam.video : h('p', {}, 'Sem acesso à câmera. Permita a câmera nos ajustes do navegador ou use “Sem câmera?” abaixo.'));
+  try { c = await convida(); } catch (e) { if (vale()) { qr.replaceChildren(); aviso.textContent = semRede(e); } return; }
+  if (!vale()) return c.lig.fecha();
+  const endereco = location.origin + location.pathname.replace(/index\.html$/, '') + '#' + c.codigo;
+  qr.innerHTML = qrSvg(endereco);
+  let lendo = false;
+  const recebe = async texto => {
+    if (feito || lendo || !vale()) return feito;
+    if (!/JA2R~/.test(texto)) { aviso.textContent = /JA2C~/.test(texto) ? '' : 'Esse não é o código de resposta.'; return false; }
+    lendo = true;
+    try { aviso.textContent = await c.aceita(texto); } catch { aviso.textContent = 'Não consegui usar esse código.'; }
+    lendo = false;
+    if (aviso.textContent) return false;
+    feito = true;
+    ve.replaceChildren(h('p', {}, 'Resposta lida. Conectando…'));
+    fechaCamera();
+    c.lig.aoMudar = e => { if (e === 'ligado') { liga(id, c.lig); if (vale()) volta(); } };
+    setTimeout(() => {
+      if (c.lig.estado !== 'abrindo' || !vale()) return;
+      c.lig.fecha();
+      aviso.textContent = 'Não conectou. Confira se os dois estão no mesmo Wi-Fi. Algumas redes, como as de avião e hotel, não deixam um aparelho falar com o outro: nesse caso, joguem passando um aparelho só.';
+      ve.replaceChildren(botao('Tentar de novo', () => convite(id, volta, lado)));
+    }, 15000);
+    return true;
+  };
+  const campo = h('input', { type: 'text', placeholder: 'Cole a resposta aqui', 'aria-label': 'Código de resposta', autocomplete: 'off', oninput: e => recebe(e.target.value) });
+  const cx = caixaCodigo('Copie o convite, abra no outro aparelho e cole aqui a resposta dele.', endereco);
+  cx.append(campo); extra.append(cx);
+  cam?.le(t => { recebe(t); return feito; }).catch(() => { if (vale()) aviso.textContent = 'O leitor de códigos não abriu.'; });
+}
+
+// ---------- vários aparelhos: quem entra ----------
+async function entrar(codigo = '') {
+  const esta = ++tentativa;
+  convidado?.lig.fecha();
+  convidado = null; atual = null;
+  const vale = () => esta === tentativa && app.classList.contains('entrar');
+  const sai = () => { tentativa++; menu(); };
+  const ve = h('div', { class: 'visor grande' }, h('p', {}, codigo ? 'Preparando a resposta…' : 'Abrindo a câmera…'));
+  const aviso = h('p', { class: 'erro', role: 'alert' });
+  const titulo = h('h1', {}, 'Entrar na partida'), dica = h('p', {}, codigo ? 'Permita o uso da câmera, se o aparelho pedir.' : 'Aponte a câmera para o código que aparece no outro aparelho.');
+  const extra = h('div', {});
+  tela('pagina entrar', titulo, dica, ve, aviso, extra, h('div', { class: 'acoes' }, botao('Cancelar', sai)));
+  let cam = null;
+  try { cam = await abreCamera('environment'); } catch { /* segue sem câmera */ }
+  if (!vale()) return cam?.fecha();
+  camera = cam;
+  let ocupado = false;
+  const usa = async texto => {
+    if (ocupado || !vale()) return;
+    if (!/JA2C~/.test(texto)) { aviso.textContent = 'Esse não é um código de convite.'; return; }
+    ocupado = true;
+    let r = null;
+    try { r = await responde(texto); if (!r) aviso.textContent = 'Código incompleto. Leia de novo.'; } catch (e) { aviso.textContent = semRede(e); }
+    if (!r) { ocupado = false; return; }
+    fechaCamera();
+    if (!vale()) return r.lig.fecha();
+    aviso.textContent = '';
+    titulo.textContent = 'Mostre este código';
+    dica.textContent = 'Vire esta tela para a câmera do outro aparelho, a um palmo de distância.';
+    ve.className = 'qr'; ve.innerHTML = qrSvg(r.codigo);
+    extra.replaceChildren(caixaCodigo('Copie esta resposta e cole no aparelho que convidou.', r.codigo));
+    telaAcesa(true);
+    r.lig.aoMudar = e => {
+      if (!vale() && convidado?.lig !== r.lig) return r.lig.fecha();
+      convidado ??= { lig: r.lig, estado: null };
+      convidado.caiu = e === 'caiu' || e === 'instavel' ? e : '';
+      telaConvidado();
+    };
+    r.lig.aoReceber = m => {
+      if (convidado?.lig !== r.lig) return;
+      if (m.t === 'tchau') { r.lig.fecha(); convidado.caiu = 'caiu'; return telaConvidado(); }
+      if (m.t !== 'estado') return;
+      if (m.versao !== VERSAO_REDE) convidado.velho = true;
+      const antes = convidado.estado;
+      if (antes?.g?.vez !== m.g?.vez || antes?.jogo !== m.jogo) ui = {};
+      convidado.estado = m;
+      if (m.g && !m.g.fim && m.g.vez === m.eu && antes?.g?.vez !== m.eu) navigator.vibrate?.(120);
+      telaConvidado();
+    };
+  };
+  if (codigo) return usa(codigo);
+  ve.replaceChildren(cam ? cam.video : h('p', {}, 'Sem acesso à câmera. Permita a câmera nos ajustes do navegador ou use “Sem câmera?” abaixo.'));
+  const cx = caixaCodigo('Cole aqui o convite copiado do outro aparelho.');
+  cx.append(h('input', { type: 'text', placeholder: 'Cole o convite aqui', 'aria-label': 'Código do convite', autocomplete: 'off', oninput: e => usa(e.target.value) }));
+  extra.append(cx);
+  cam?.le(t => { usa(t); return !vale() || ocupado; }).catch(() => { if (vale()) aviso.textContent = 'O leitor de códigos não abriu.'; });
+}
+
+function telaConvidado() {
+  if (segurando) { pendente = true; return; }
+  const c = convidado, m = c.estado;
+  const sair = () => confirma('Sair da partida?', 'Para voltar, será preciso ler o código de novo.', 'Sair', () => { c.lig.fecha(); convidado = null; telaAcesa(false); menu(); });
+  const J = JOGOS.find(j => j.id === m?.jogo);
+  const queda = c.caiu && h('div', { class: 'queda', role: 'status' }, h('p', {}, c.caiu === 'caiu' ? 'A conexão caiu. Peça para conectar você de novo no outro aparelho.' : 'Sem resposta do outro aparelho…'),
+    c.caiu === 'caiu' && botao('Ler o código de novo', () => entrar(), 'pequeno'));
+  if (!m || !J || c.velho) {
+    return tela('passagem espera', cartao(null, m?.cor || '#d9b566', h('h1', {}, m ? 'Conectado como ' : 'Conectado', m && h('strong', {}, m.nome)),
+      h('div', { class: 'desde-ultima' }, queda || h('p', {}, c.velho ? 'Os aparelhos estão com versões diferentes do app. Feche e abra o app nos dois, com internet.' : 'A partida começa no outro aparelho. Deixe esta tela aberta.'))), botao('Sair', sair, 'pequeno'));
+  }
+  const P = p => m.mesa[p];
+  const age = (nome, ...args) => {
+    if (c.caiu === 'caiu') return;
+    // organizar a mão aparece na hora; o resto espera a confirmação de quem comanda
+    if (J.livres?.includes(nome)) { J.acoes[nome](m.g, m.eu, ...args); telaConvidado(); }
+    c.lig.manda({ t: 'acao', jogo: J.id, nome, args });
+  };
+  const ctx = contexto({ J, g: m.g, eu: m.eu, P, age, emRede: true });
+  if (m.g.fim) {
+    return tela('final', vitoria(ctx), J.final(m.g, ctx), J.id === 'dama' && J.desenha(m.g, ctx), tabela(null, m.placar.nomes, m.placar.linhas),
+      queda, h('p', { class: 'fraco' }, 'A próxima partida começa no outro aparelho.'), h('div', { class: 'acoes' }, botao('Sair', sair)));
+  }
+  desenha(ctx, { sair, aviso: queda, esconder: false });
+}
+
+let medindo;
+window.addEventListener('resize', () => { clearTimeout(medindo); medindo = setTimeout(() => medir.forEach(f => f()), 80); });
 
 // ---------- uso sem internet ----------
+let novaVersao = false;
 if ('serviceWorker' in navigator) {
+  // versão nova baixada: recarrega na próxima vez que passar pelo menu
+  if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { novaVersao = true; if (app.className === 'menu') menu(); });
   navigator.serviceWorker.register('sw.js').catch(() => {});
   navigator.serviceWorker.ready.then(() => {
     offline = true;
@@ -257,4 +533,13 @@ if ('serviceWorker' in navigator) {
 }
 navigator.storage?.persist?.().catch(() => {});
 
-menu();
+// Convite aberto pela câmera do próprio celular: o código vem no endereço.
+function conviteNoEndereco() {
+  if (!/^#JA2C~/.test(location.hash)) return false;
+  const c = location.hash;
+  history.replaceState(null, '', location.pathname);
+  entrar(c);
+  return true;
+}
+window.addEventListener('hashchange', conviteNoEndereco);
+if (!conviteNoEndereco()) menu();
