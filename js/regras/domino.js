@@ -10,15 +10,18 @@ const ehBucha = ([a, b]) => a === 6 && b === 6;
 
 // Começa quem tem a bucha de sena (6–6), e sai com ela.
 // Se ela ficou no monte, vale o início sorteado que veio em "inicio".
-export function cria({ n, inicio = 0, duplas = false, rnd = sorteia }) {
+// "todas" reparte o jogo inteiro, sem monte: 14 para cada um em 2, ou 9 em 3, sem a bucha de branco (0–0).
+export function cria({ n, inicio = 0, duplas = false, todas = false, rnd = sorteia }) {
   exige(n >= 2 && n <= 4, 'Dominó é para 2 a 4 jogadores');
   exige(!duplas || n === 4, 'Duplas só com 4 jogadores');
-  const pecas = embaralha(todasPecas(), rnd);
-  const maos = Array.from({ length: n }, () => pecas.splice(0, 7));
+  const pecas = embaralha(todasPecas().filter(([, b]) => !(todas && n === 3 && b === 0)), rnd);
+  const porMao = todas ? Math.floor(28 / n) : 7;
+  const maos = Array.from({ length: n }, () => pecas.splice(0, porMao));
   const dono = maos.findIndex(m => m.some(ehBucha));
   const g = base(n, dono >= 0 ? dono : inicio);
   g.bucha = dono >= 0;
   g.duplas = duplas;
+  g.todas = todas && n < 4;
   g.maos = maos;
   g.monte = pecas;
   g.mesa = [];        // peças viradas no sentido da mesa: [esquerda, direita]

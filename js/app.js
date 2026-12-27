@@ -163,6 +163,7 @@ function preparar(J) {
     if (dados.jogadores.length < 2) return menu();
     ids = ids.filter(jogador); // alguém pode ter sido excluído na tela de aparelhos
     const quatro = J.id === 'domino' && ids.length === 4;
+    const reparte = J.reparte?.(ids.length);
     const certo = ids.length >= J.min && ids.length <= J.max;
     telaCom(menu, 'pagina', cabeca(J.nome, menu),
       h('p', { class: 'fraco' }, J.max === 2 ? 'Escolha os 2 jogadores.' : 'Escolha de 2 a 4 jogadores. O número é a ordem das jogadas: para mudar, tire e ponha de novo.'),
@@ -174,16 +175,18 @@ function preparar(J) {
       })),
       quatro && h('div', { class: 'modo' }, h('div', { class: 'acoes' }, botao('Individual', () => { duplas = false; mostra(); }, duplas ? '' : 'marcado'), botao('Duplas', () => { duplas = true; mostra(); }, duplas ? 'marcado' : '')),
         duplas && h('p', { class: 'times' }, etiqueta(jogador(ids[0])), ' e ', etiqueta(jogador(ids[2])), h('span', {}, ' contra '), etiqueta(jogador(ids[1])), ' e ', etiqueta(jogador(ids[3])))),
+      reparte && h('div', { class: 'modo' }, h('div', { class: 'acoes' }, reparte.map((t, i) => botao(t, () => { dados.todas = !!i; salva(); mostra(); }, !!dados.todas === !!i ? 'marcado' : '', { 'aria-pressed': String(!!dados.todas === !!i) }))),
+        dados.todas && h('p', { class: 'fraco' }, J.avisoTodas(ids.length))),
       ids.some(id => remotos.has(id)) && h('p', { class: 'fraco' }, `Em outro aparelho: ${ids.filter(id => remotos.has(id)).map(id => jogador(id).nome).join(', ')}.`),
       h('div', { class: 'acoes' }, botao('Regras', () => regras(J)), botao('Cada um no seu aparelho', () => aparelhos(mostra)),
-        botao('Começar', () => comecar(J, ids, quatro && duplas), 'principal', { disabled: !certo })));
+        botao('Começar', () => comecar(J, ids, quatro && duplas, !!(reparte && dados.todas)), 'principal', { disabled: !certo })));
   };
   mostra();
 }
-function comecar(J, ids, duplas) {
+function comecar(J, ids, duplas, todas) {
   const k = J.sempreSorteia ? -1 : ids.indexOf(dados.ultimoInicio[J.id]);
   const inicio = k < 0 ? sorteia(ids.length) : (k + 1) % ids.length;
-  const g = J.cria({ n: ids.length, inicio, duplas });
+  const g = J.cria({ n: ids.length, inicio, duplas, todas });
   g.log.push({ p: g.inicio, texto: J.comoComeca?.(g) ?? (k < 0 ? 'começa, por sorteio' : 'começa esta partida') });
   dados.partidas[J.id] = { ids: [...ids], g };
   salva();
@@ -343,7 +346,7 @@ function final(m) {
   const ctx = contexto({ J, g, eu: 0, P, age() {} });
   seguraToques();
   tela('final', vitoria(ctx), J.final(g, ctx), J.id === 'dama' && J.desenha(g, ctx), tabela([J]),
-    h('div', { class: 'acoes' }, botao('Menu', menu), remotos.size > 0 && botao('Aparelhos', () => aparelhos(voltaAoJogo)), botao('Jogar de novo', () => comecar(J, ids, g.duplas), 'principal')));
+    h('div', { class: 'acoes' }, botao('Menu', menu), remotos.size > 0 && botao('Aparelhos', () => aparelhos(voltaAoJogo)), botao('Jogar de novo', () => comecar(J, ids, g.duplas, g.todas), 'principal')));
   aoVoltar = menu;
 }
 

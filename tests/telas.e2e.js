@@ -1,4 +1,4 @@
-// Uso: node tests/telas.e2e.js [domino|pife|organizar|outros|offline ...]  (sem nada, roda tudo)
+// Uso: node tests/telas.e2e.js [domino|todas|pife|organizar|outros|offline ...]  (sem nada, roda tudo)
 // Joga partidas inteiras tocando na tela, em navegador de verdade (precisa do Playwright).
 // Um vigia confere CADA mudança da página: nada secreto pode ser desenhado para outro jogador.
 import { createServer } from 'node:http';
@@ -90,10 +90,11 @@ async function abre(n, tam = { width: 1180, height: 820 }, rapido = true) {
 }
 const foto = (p, nome) => fotos ? p.screenshot({ path: `${fotos}/${nome}.png` }) : null;
 const clica = (p, s) => p.evaluate(s => { const e = document.querySelector(s); if (!e || e.disabled) return false; e.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })); return true; }, s);
-async function comeca(p, jogo, duplas) {
+async function comeca(p, jogo, duplas, todas) {
   await p.click(`[data-jogo=${jogo}]`);
   if (duplas) await p.click('button:text-is("Duplas")');
-  await foto(p, `${jogo}-preparar${duplas ? '-duplas' : ''}`);
+  if (todas) await p.click('text=peças cada');
+  await foto(p, `${jogo}-preparar${duplas ? '-duplas' : ''}${todas ? '-todas' : ''}`);
   await p.click('button:text-is("Começar")');
 }
 async function passagemCerta(p, jogo) {
@@ -150,14 +151,16 @@ async function joga(p, jogo, max, fotografa) {
 }
 
 // 1. Dominó com 2, 3, 4 e duplas
-if (roda('domino')) for (const [n, duplas] of [[2], [3], [4], [4, true]]) {
+const DOMINOS = [...roda('domino') ? [[2], [3], [4], [4, true]] : [], ...roda('todas') ? [[2, false, true], [3, false, true]] : []];
+for (const [n, duplas, todas] of DOMINOS) {
   const p = await abre(n);
-  await comeca(p, 'domino', duplas);
+  await comeca(p, 'domino', duplas, todas);
   for (let k = 0; k < 4; k++) {
     if (k) await p.click('text=Jogar de novo');
     const antes = await estado(p);
     assert.equal(antes.partidas.domino.g.duplas, !!duplas);
     const { g } = antes.partidas.domino;
+    assert.deepEqual(g.maos.map(m => m.length), Array(n).fill(todas ? { 2: 14, 3: 9 }[n] : 7), 'a escolha vale também em jogar de novo');
     const dono = g.maos.findIndex(m => m.some(t => t.join() === '6,6'));
     assert.equal(g.bucha, dono >= 0);
     if (dono >= 0) assert.equal(g.vez, dono, 'começa quem tem a bucha de sena');
@@ -167,7 +170,7 @@ if (roda('domino')) for (const [n, duplas] of [[2], [3], [4], [4, true]]) {
     assert.equal(soma + (d.empates.domino || 0) * (duplas ? 2 : 1), (k + 1) * (duplas ? 2 : 1), 'placar');
   }
   await foto(p, `domino-final-${n}${duplas ? 'd' : ''}`);
-  await semFalhas(p, `dominó com ${n}${duplas ? ' em duplas' : ''}: 4 partidas`);
+  await semFalhas(p, `dominó com ${n}${duplas ? ' em duplas' : ''}${todas ? ', todas as peças' : ''}: 4 partidas`);
   await p.context().close();
 }
 

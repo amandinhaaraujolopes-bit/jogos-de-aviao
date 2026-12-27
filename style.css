@@ -128,12 +128,15 @@ input::placeholder { color: #857b6c; opacity: 1; }
 .info-mesa { text-align: center; color: var(--fraco); font-size: 17px; margin-bottom: -4px; }
 .mesa-domino { flex: 1 1 0; min-height: 120px; display: grid; place-items: center; overflow: hidden; }
 .mesa-vazia { padding: 20px; text-align: center; font-size: 22px; color: var(--ouro2); }
+/* cor de cada número do dominó; 2 é azul-claro e 5 é azul forte, para não confundir */
+.pontos .n1 { fill: #fff; } .pontos .n2 { fill: #7fdcff; } .pontos .n3 { fill: #ff86cc; } .pontos .n4 { fill: #3fdc7d; } .pontos .n5 { fill: #3f74ff; } .pontos .n6 { fill: #ff3636; }
 .alvo { cursor: pointer; } .alvo .osso { fill: #6d4d12; stroke: #ffe9ae; stroke-width: 4; }
 .bt-ponta svg { width: 38px; height: 38px; display: block; }
 .mao-domino { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; padding: 14px 0 2px; max-height: calc(38 * var(--vh)); overflow-y: auto; }
 .mao-domino .na-mao { width: clamp(46px, 7.8vw, 80px); }
+.mao-domino.cheia { gap: 8px; } .mao-domino.cheia .na-mao { width: clamp(40px, 5.2vw, 62px); }
 .mao-domino .peca { display: block; width: 100%; }
-.mao-domino .nao-serve { opacity: .42; } .na-mao.sel { transform: translateY(-12px); }
+.mao-domino .nao-serve { opacity: .62; } .mao-domino .nao-serve .osso { stroke: #57472a; } .na-mao.sel { transform: translateY(-12px); }
 .mao-domino .sel .osso { fill: #4a340d; stroke: #ffe9ae; stroke-width: 3; }
 
 /* cartas */
@@ -230,7 +233,7 @@ button.quadro:not(:disabled):active { background: #24558c; }
   .desde summary { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .mesa-pife { flex: 1 0 124px; padding: 8px; } .partida .jogo-area { gap: 8px; } .partida .jogo-area > .acoes { min-height: 48px; }
   .mao-pife .nova::after { font-size: 11px; top: -9px; padding: 0 6px; }
   .mesa-domino, .mesa-pife { border-width: 5px; border-radius: 18px; } .mesa-domino { min-height: 210px; }
-  .mao-domino { gap: 7px; } .mao-domino .na-mao { width: clamp(38px, 11.6vw, 56px); }
+  .mao-domino { gap: 7px; } .mao-domino .na-mao, .mao-domino.cheia .na-mao { width: clamp(36px, 11.4vw, 56px); } .mao-domino.cheia { gap: 6px; padding-top: 10px; } .jogo-area:has(.mao-domino.cheia) .mesa-domino { min-height: 168px; }
   .mao-pife { --lc: min(calc((100vw - 24px) / 5 - 5px), calc(15.5 * var(--vh))); gap: 10px 5px; }
   .tabuleiro { --lado: min(calc(100vw - 24px), calc(calc(100 * var(--vh)) - 200px)); border-width: 5px; }
   .mar, .cheia .mar { --q: calc((100vw - 30px) / 11); } .mar.pequeno { --q: 14px; } .mar.fim { --q: 22px; } .mares { gap: 8px; flex: 1 0 auto; }

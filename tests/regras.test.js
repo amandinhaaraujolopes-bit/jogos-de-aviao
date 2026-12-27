@@ -8,8 +8,11 @@ import { sorteia, resumo } from '../js/regras/comum.js';
 
 // ---------- dominó ----------
 const comBucha = {};
-function partidaDomino(n, duplas, inicio) {
-  const g = D.cria({ n, duplas, inicio });
+function partidaDomino(n, duplas, inicio, todas = false) {
+  const g = D.cria({ n, duplas, inicio, todas });
+  const cada = todas ? { 2: 14, 3: 9 }[n] : 7, total = todas && n === 3 ? 27 : 28;
+  if (total === 27) assert.ok(!g.maos.flat().some(t => t.join() === '0,0'), 'sem a bucha de branco');
+  if (todas) assert.ok(g.bucha, 'a bucha de sena está sempre com alguém');
   const dono = g.maos.findIndex(m => m.some(t => t.join() === '6,6'));
   assert.equal(g.vez, dono >= 0 ? dono : inicio, 'começa a bucha de sena, senão o sorteado');
   assert.equal(g.inicio, g.vez);
@@ -20,9 +23,9 @@ function partidaDomino(n, duplas, inicio) {
     const outra = g.maos[dono].findIndex(t => t.join() !== '6,6');
     assert.throws(() => D.joga(g, outra, 'D'));
   } else assert.equal(g.maos[g.vez].filter(t => D.lados(g, t).length).length, 7);
-  comBucha[n] = (comBucha[n] || 0) + (dono >= 0);
-  assert.deepEqual(g.maos.map(m => m.length), Array(n).fill(7));
-  assert.equal(g.monte.length, 28 - 7 * n);
+  if (!todas) comBucha[n] = (comBucha[n] || 0) + (dono >= 0);
+  assert.deepEqual(g.maos.map(m => m.length), Array(n).fill(cada));
+  assert.equal(g.monte.length, total - cada * n);
   let passos = 0;
   while (!g.fim) {
     assert.ok(++passos < 500);
@@ -37,17 +40,17 @@ function partidaDomino(n, duplas, inicio) {
     } else D.passa(g);
     if (!g.fim) assert.equal(g.vez, (vez + 1) % n);
     for (let i = 1; i < g.mesa.length; i++) assert.equal(g.mesa[i - 1][1], g.mesa[i][0]);
-    const todas = [...g.maos.flat(), ...g.monte, ...g.mesa].map(t => [...t].sort().join());
-    assert.equal(new Set(todas).size, 28);
-    assert.equal(todas.length, 28);
+    const pecas = [...g.maos.flat(), ...g.monte, ...g.mesa].map(t => [...t].sort().join());
+    assert.equal(new Set(pecas).size, total);
+    assert.equal(pecas.length, total);
   }
   return g;
 }
-for (const [n, duplas] of [[2, false], [3, false], [4, false], [4, true]])
-  test(`dominó: 400 partidas com ${n}${duplas ? ' em duplas' : ''}`, () => {
+for (const [n, duplas, todas] of [[2, false], [3, false], [4, false], [4, true], [2, false, true], [3, false, true]])
+  test(`dominó: 400 partidas com ${n}${duplas ? ' em duplas' : ''}${todas ? ', todas as peças' : ''}`, () => {
     const motivos = new Set();
     for (let k = 0; k < 400; k++) {
-      const g = partidaDomino(n, duplas, k % n);
+      const g = partidaDomino(n, duplas, k % n, todas);
       motivos.add(g.fim.motivo);
       if (g.fim.motivo === 'bateu') {
         assert.equal(g.maos[g.fim.por].length, 0);

@@ -49,7 +49,8 @@ const PONTOS = {
   4: [[13, 13], [37, 13], [13, 37], [37, 37]], 5: [[13, 13], [37, 13], [25, 25], [13, 37], [37, 37]],
   6: [[13, 12], [37, 12], [13, 25], [37, 25], [13, 38], [37, 38]],
 };
-const metade = (n, y) => PONTOS[n].map(([px, py]) => `<circle cx="${px}" cy="${py + y}" r="4.9"/>`).join('');
+// Cada número tem a sua cor (classes n1 a n6), para contar o jogo de relance.
+const metade = (n, y) => `<g class="n${n}">` + PONTOS[n].map(([px, py]) => `<circle cx="${px}" cy="${py + y}" r="4.9"/>`).join('') + '</g>';
 // Peça em pé, centrada em 0,0, com "a" em cima. 50 de largura por 100 de altura.
 export const pecaG = (a, b) => `<g transform="translate(-25 -50)"><rect x="1" y="2.5" width="48" height="97" rx="7" class="sombra"/>
 <rect x="1" y="1" width="48" height="96" rx="7" class="osso"/><path d="M8 49.5h34" class="risco"/><rect x="4.5" y="4.5" width="41" height="89" rx="4.5" class="friso"/><circle cx="25" cy="49.5" r="3" class="pino"/>

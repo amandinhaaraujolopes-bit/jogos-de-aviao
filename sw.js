@@ -1,6 +1,6 @@
 // Guarda o app inteiro no aparelho para funcionar sem internet.
 // Ao mudar qualquer arquivo, aumente VERSAO para os aparelhos baixarem de novo.
-const VERSAO = 'jogos-v6';
+const VERSAO = 'jogos-v7';
 const ARQUIVOS = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
   'fontes/bodoni.woff2', 'fontes/jost.woff2',

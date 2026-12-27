@@ -238,6 +238,11 @@ if (parte === 'excluir') {
   await host.click('.voltar'); await host.waitForSelector('.menu');
   await comeca(host, 'domino'); await p.waitForSelector('.partida'); await q.waitForSelector('.partida');
   await host.click('button:text-is("Menu")').catch(() => {});
+  await host.waitForSelector('.menu'); await host.click('[data-jogo=domino]'); await host.click('text=Nova partida');
+  await host.click('text=9 peças cada'); await host.click('button:text-is("Começar")');
+  await p.waitForFunction(() => document.querySelectorAll('.mao-domino .na-mao').length === 9); await q.waitForFunction(() => document.querySelectorAll('.mao-domino .na-mao').length === 9);
+  assert.ok(await joga([host, q, p], host, 'domino', 400));
+  for (const x of [host, p, q]) await x.waitForSelector('.final');
   // só duas pessoas: excluir uma deixa a tela pronta para a próxima
   const h2 = await mestre(2); await h2.click('text=Vários aparelhos'); await h2.click('[data-excluir=Bia]'); await h2.click('.janela .principal');
   await h2.waitForSelector('[data-aqui=Ana]'); await h2.fill('.nome-linha input', 'Caio'); await h2.keyboard.press('Enter'); await h2.waitForSelector('[data-conectar=Caio]');

@@ -12,6 +12,9 @@ Pelo ícone, o app já abre em tela cheia. Aberto direto no Safari, use o botão
 
 Jogadores, placar e partidas em andamento ficam guardados só no aparelho.
 
+## Dominó
+Cada número tem a sua cor. Com 2 ou 3 pessoas dá para escolher entre 7 peças com monte ou repartir tudo: 14 para cada um em 2, ou 9 para cada um em 3, sem a bucha de branco.
+
 ## Cada um no seu aparelho
 Funciona entre iPad, iPhone e Android que estejam **no mesmo Wi-Fi**, mesmo sem internet (o app precisa já estar guardado em cada aparelho).
 1. No aparelho que vai comandar: **Vários aparelhos** → **Conectar** ao lado do nome.

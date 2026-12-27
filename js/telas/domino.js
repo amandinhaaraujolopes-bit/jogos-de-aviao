@@ -5,7 +5,8 @@ import { peca, pecaG, pontaSvg } from '../desenhos.js';
 export default {
   id: 'domino', nome: 'Dominó', min: 2, max: 4, secreto: true,
   regras: [
-    'Cada um recebe 7 peças; o resto fica no monte.',
+    'Com monte: cada um recebe 7 peças e o resto fica no monte.',
+    'Todas as peças: com 2 pessoas, 14 para cada; com 3, 9 para cada, sem a bucha de branco (0–0). Não há monte: sem jogada, passe a vez.',
     'Quem tem a bucha de sena (6–6) começa, jogando ela. Se ninguém tiver, quem começa é sorteado.',
     'Encaixe uma peça em uma das duas pontas da mesa.',
     'Sem jogada, compre do monte até conseguir jogar. Com o monte vazio, passe a vez.',
@@ -14,6 +15,9 @@ export default {
   ],
   cria: R.cria, visao: R.visao, acoes: R.acoes,
   sempreSorteia: true,
+  // jeitos de repartir as peças; com 4 pessoas já são 7 para cada, sem monte
+  reparte: n => n === 2 ? ['7 peças e monte', '14 peças cada'] : n === 3 ? ['7 peças e monte', '9 peças cada'] : null,
+  avisoTodas: n => n === 3 ? 'Todas as peças repartidas, sem monte. A bucha de branco (0–0) fica de fora.' : 'Todas as peças repartidas, sem monte.',
   comoComeca: g => g.bucha ? 'tem a bucha de sena e começa' : 'começa, por sorteio (ninguém tem a bucha de sena)',
   quantos: (g, p) => plural(g.maos[p].length, 'peça', 'peças'),
 
@@ -28,7 +32,7 @@ export default {
     let acoes;
     if (!minha) acoes = ctx.esperando();
     else if (R.podeComprar(g)) acoes = [h('p', { class: 'dica' }, 'Você não tem jogada.'), botao('Comprar do monte', () => { ctx.ui.sel = null; ctx.age('compra'); }, 'principal')];
-    else if (R.podePassar(g)) acoes = [h('p', { class: 'dica' }, 'Você não tem jogada e o monte acabou.'), botao('Passar a vez', () => ctx.age('passa'), 'principal')];
+    else if (R.podePassar(g)) acoes = [h('p', { class: 'dica' }, g.todas ? 'Você não tem jogada.' : 'Você não tem jogada e o monte acabou.'), botao('Passar a vez', () => ctx.age('passa'), 'principal')];
     else if (sel == null) acoes = h('p', { class: 'dica' }, !pontas && g.bucha ? 'Você começa: toque na bucha de sena.' : 'Toque em uma peça para jogar.');
     else if (!lados.length) acoes = h('p', { class: 'dica' }, !pontas ? 'A saída é com a bucha de sena.' : 'Essa peça não encaixa em nenhuma ponta.');
     else if (!pontas || igual) acoes = botao('Jogar esta peça', () => jogar(lados.at(-1)), 'principal');
@@ -40,10 +44,10 @@ export default {
     else mesa.append(h('p', { class: 'mesa-vazia' }, g.bucha ? 'Mesa vazia: saia com a bucha de sena.' : 'Mesa vazia: comece com a peça que quiser.'));
 
     return [
-      h('div', { class: 'info-mesa' }, g.monte.length ? `Monte: ${plural(g.monte.length, 'peça', 'peças')}` : 'Monte vazio'),
+      h('div', { class: 'info-mesa' }, g.monte.length ? `Monte: ${plural(g.monte.length, 'peça', 'peças')}` : !g.todas ? 'Monte vazio' : g.n === 3 ? 'Sem monte e sem a bucha de branco' : 'Sem monte'),
       mesa,
       h('div', { class: 'acoes' }, acoes),
-      h('div', { class: 'mao-domino' }, mao.map((t, i) => h('button', {
+      h('div', { class: `mao-domino ${g.todas ? 'cheia' : ''}` }, mao.map((t, i) => h('button', {
         type: 'button', class: `na-mao ${sel === i ? 'sel' : ''} ${!minha || R.lados(g, t).length ? '' : 'nao-serve'}`, disabled: !minha,
         'data-peca': t.join('-'), 'aria-pressed': String(sel === i), 'aria-label': `Peça ${t[0]} e ${t[1]}`, svg: peca(t),
         onclick: () => { ctx.ui.sel = sel === i ? null : i; ctx.redesenha(); },
