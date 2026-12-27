@@ -20,7 +20,7 @@ Funciona entre iPad, iPhone e Android que estejam **no mesmo Wi-Fi**, mesmo sem 
    Sem câmera: use **Enviar convite**, abra o link no outro aparelho, mande a resposta de volta e cole.
 4. Comece o jogo normalmente. Quem não conectou joga no aparelho principal, com a tela de passagem.
 
-Na mesma tela dá para escolher quem joga no aparelho principal, trocar de lugar e desconectar alguém, também pelo botão **Aparelhos** durante a partida.
+Na mesma tela dá para escolher quem joga no aparelho principal, trocar de lugar, desconectar, excluir e adicionar pessoas, também pelo botão **Aparelhos** durante a partida.
 
 Se a rede não deixar ou alguém cair, a partida continua no aparelho que comanda.
 

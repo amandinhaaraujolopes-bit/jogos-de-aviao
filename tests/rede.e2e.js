@@ -222,6 +222,39 @@ if (parte === 'lugares') {
   console.log('ok  escolher e trocar quem joga em cada aparelho, desconectar e voltar');
 }
 
+if (parte === 'excluir') {
+  // três pessoas, duas conectadas; uma é excluída no meio da partida e outra entra no lugar com o mesmo aparelho
+  const host = await mestre(3), p = await aparelho(MODELOS[1]), q = await aparelho(MODELOS[0]);
+  await host.click('text=Vários aparelhos'); await conecta(host, 'Bia', p); await conecta(host, 'Caio', q);
+  await host.click('button:text-is("Pronto")'); await comeca(host, 'pife'); await p.waitForSelector('.partida');
+  await host.click('button:text-is("Aparelhos")'); await host.click('[data-excluir=Bia]'); await host.click('.janela .principal');
+  await p.waitForSelector('text=Você foi desconectado'); await q.waitForSelector('text=Conectado como');
+  assert.equal(await host.locator('[data-excluir=Bia]').count(), 0);
+  assert.equal((await est(host)).partidas.pife, undefined);
+  await p.click('button:text-is("Sair")'); await p.waitForSelector('.cadastro');
+  await host.click('text=Adicionar'); await host.waitForSelector('text=Falta escrever um nome.');
+  await host.fill('.nome-linha input', 'Duda'); await host.click('text=Adicionar'); await host.waitForSelector('[data-conectar=Duda]'); await foto(host, 'excluir');
+  await conecta(host, 'Duda', p);
+  await host.click('.voltar'); await host.waitForSelector('.menu');
+  await comeca(host, 'domino'); await p.waitForSelector('.partida'); await q.waitForSelector('.partida');
+  await host.click('button:text-is("Menu")').catch(() => {});
+  // só duas pessoas: excluir uma deixa a tela pronta para a próxima
+  const h2 = await mestre(2); await h2.click('text=Vários aparelhos'); await h2.click('[data-excluir=Bia]'); await h2.click('.janela .principal');
+  await h2.waitForSelector('[data-aqui=Ana]'); await h2.fill('.nome-linha input', 'Caio'); await h2.keyboard.press('Enter'); await h2.waitForSelector('[data-conectar=Caio]');
+  // excluir a partir da preparação da partida: quem saiu não fica escolhido
+  await h2.click('.voltar'); await h2.click('[data-jogo=domino]'); await h2.click('text=Cada um no seu aparelho');
+  await h2.fill('.nome-linha input', 'Duda'); await h2.click('text=Adicionar'); await h2.click('[data-excluir=Caio]'); await h2.click('.janela .principal');
+  await h2.click('.voltar'); assert.equal(await h2.locator('.escolhido.sel').count(), 1); assert.ok(await h2.isDisabled('button:text-is("Começar")'));
+  await h2.click('text=Cada um no seu aparelho'); await h2.click('[data-excluir=Duda]'); await h2.click('.janela .principal');
+  await h2.fill('.nome-linha input', 'Caio'); await h2.click('text=Adicionar');
+  // e também na tela de jogadores, onde quem está neste aparelho pode sair
+  await h2.click('.voltar'); await h2.click('.voltar'); await h2.click('button:text-is("Jogadores")'); await h2.click('[aria-label="Excluir Ana"]');
+  await h2.fill('input >> nth=1', 'Duda'); await h2.click('button:text-is("Pronto")'); await h2.click('.janela .principal'); await h2.waitForSelector('.menu');
+  assert.deepEqual((await est(h2)).jogadores.map(j => j.nome), ['Caio', 'Duda']);
+  assert.deepEqual(erros, []);
+  console.log('ok  excluir quem está conectado, adicionar outra pessoa e conectar no mesmo aparelho');
+}
+
 if (parte === 'quedas') {
   const host = await mestre(2); let p = await aparelho(MODELOS[1]);
   await host.click('text=Vários aparelhos'); await conecta(host, 'Bia', p); await host.click('button:text-is("Pronto")');

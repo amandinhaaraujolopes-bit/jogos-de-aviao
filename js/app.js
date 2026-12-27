@@ -91,6 +91,19 @@ function continuar(J) {
 }
 
 // ---------- jogadores ----------
+const AVISO_EXCLUIR = 'As vitórias e as partidas em andamento de quem sai são apagadas. Se estiver em outro aparelho, ele é desconectado.';
+// Limpa tudo o que é de quem saiu e desliga o aparelho dessa pessoa.
+function apaga(ids) {
+  for (const id of ids) {
+    for (const v of Object.values(dados.vitorias)) delete v[id];
+    for (const [k, p] of Object.entries(dados.partidas)) if (p.ids.includes(id)) delete dados.partidas[k];
+    for (const [k, x] of Object.entries(dados.ultimoInicio)) if (x === id) delete dados.ultimoInicio[k];
+    if (dados.dono === id) delete dados.dono;
+    solta(id);
+  }
+  if (ativa && !ativa.ids.every(jogador)) ativa = null;
+  if (atual && !atual.ids.every(jogador)) atual = null;
+}
 function cadastro() {
   const lista = dados.jogadores.map(j => ({ ...j }));
   const livre = () => CORES.find(([, c]) => !lista.some(j => j.cor === c))[1];
@@ -102,7 +115,7 @@ function cadastro() {
     h('div', { class: 'fichas' }, lista.map((j, i) => h('div', { class: 'ficha', style: { '--cor': j.cor } },
       h('div', { class: 'nome-linha' },
         h('input', { type: 'text', value: j.nome, maxlength: 12, placeholder: `Jogador ${i + 1}`, 'aria-label': `Nome do jogador ${i + 1}`, autocomplete: 'off', autocapitalize: 'words', oninput: e => { j.nome = e.target.value; } }),
-        lista.length > 2 && botao('Tirar', () => { lista.splice(i, 1); mostra(); }, 'pequeno')),
+        (lista.length > 2 || j.id) && botao('Excluir', () => { lista.splice(i, 1); if (lista.length < 2) lista.push({ id: null, nome: '', cor: livre() }); mostra(); }, 'pequeno', { 'aria-label': `Excluir ${j.nome || `jogador ${i + 1}`}` })),
       h('div', { class: 'cores' }, CORES.map(([nome, c]) => {
         const usada = lista.some(x => x !== j && x.cor === c);
         return h('button', { type: 'button', class: `cor ${j.cor === c ? 'sel' : ''}`, style: { '--cor': c }, disabled: usada, 'aria-label': `Cor ${nome}`, 'aria-pressed': String(j.cor === c), onclick: () => { j.cor = c; mostra(); } });
@@ -121,16 +134,10 @@ function cadastro() {
     const grava = () => {
       let prox = Math.max(0, ...dados.jogadores.map(j => j.id)) + 1;
       dados.jogadores = lista.map((j, i) => ({ id: j.id ?? prox++, nome: nomes[i], cor: j.cor }));
-      for (const { id } of saiu) {
-        for (const v of Object.values(dados.vitorias)) delete v[id];
-        for (const [k, p] of Object.entries(dados.partidas)) if (p.ids.includes(id)) delete dados.partidas[k];
-        for (const [k, x] of Object.entries(dados.ultimoInicio)) if (x === id) delete dados.ultimoInicio[k];
-      }
-      for (const { id } of saiu) solta(id);
-      if (ativa && !ativa.ids.every(jogador)) ativa = null;
+      apaga(saiu.map(j => j.id));
       salva(); transmite(); menu();
     };
-    if (saiu.length) confirma(`Tirar ${saiu.map(j => j.nome).join(' e ')}?`, 'As vitórias e as partidas em andamento de quem sai são apagadas.', 'Tirar', grava);
+    if (saiu.length) confirma(`Excluir ${saiu.map(j => j.nome).join(' e ')}?`, AVISO_EXCLUIR, 'Excluir', grava);
     else grava();
   };
   mostra();
@@ -153,6 +160,8 @@ function preparar(J) {
   let ids = dados.jogadores.slice(0, J.max).map(j => j.id);
   let duplas = false;
   const mostra = () => {
+    if (dados.jogadores.length < 2) return menu();
+    ids = ids.filter(jogador); // alguém pode ter sido excluído na tela de aparelhos
     const quatro = J.id === 'domino' && ids.length === 4;
     const certo = ids.length >= J.min && ids.length <= J.max;
     telaCom(menu, 'pagina', cabeca(J.nome, menu),
@@ -380,7 +389,23 @@ function quedaDe(id) {
     caiu && botao(`${nome} joga aqui`, () => { solta(id); revelado = false; ui = {}; mostraPartida(); }, 'pequeno'));
 }
 
-let voltaDosAparelhos;
+let voltaDosAparelhos, nomeNovo = '';
+function exclui(id, volta) {
+  confirma(`Excluir ${jogador(id).nome}?`, AVISO_EXCLUIR, 'Excluir', () => {
+    dados.jogadores = dados.jogadores.filter(j => j.id !== id);
+    apaga([id]);
+    revelado = false; ui = {};
+    salva(); transmite(); aparelhos(volta);
+  });
+}
+function adiciona(volta) {
+  const nome = nomeNovo.trim(), erro = t => { app.querySelector('.erro').textContent = t; };
+  if (!nome) return erro('Falta escrever um nome.');
+  if (dados.jogadores.some(j => j.nome.toLowerCase() === nome.toLowerCase())) return erro('Já existe alguém com esse nome.');
+  dados.jogadores.push({ id: Math.max(0, ...dados.jogadores.map(j => j.id)) + 1, nome, cor: CORES.find(([, c]) => !dados.jogadores.some(j => j.cor === c))[1] });
+  nomeNovo = '';
+  salva(); aparelhos(volta);
+}
 // Quem joga no aparelho que comanda. Os demais podem conectar o seu.
 function dono() {
   const livre = j => j && !remotos.has(j.id);
@@ -414,10 +439,15 @@ function aparelhos(volta = menu) {
         const lig = remotos.get(j.id);
         return h('div', { class: `escolhido linha-aparelho ${lig ? 'sel' : ''}`, style: { '--cor': j.cor } }, etiqueta(j),
           h('span', { class: 'situacao' }, lig ? ESTADO[lig.estado] : 'Não conectado'),
-          lig && !lig.ligado && botao('Conectar de novo', () => convite(j.id, () => aparelhos(volta)), 'pequeno', { 'data-conectar': j.nome }),
+          h('span', { class: 'botoes' }, lig && !lig.ligado && botao('Conectar de novo', () => convite(j.id, () => aparelhos(volta)), 'pequeno', { 'data-conectar': j.nome }),
           lig ? botao('Desconectar', () => { solta(j.id); revelado = false; ui = {}; aparelhos(volta); }, 'pequeno', { 'data-desconectar': j.nome })
-            : botao('Conectar', () => convite(j.id, () => aparelhos(volta)), 'pequeno', { 'data-conectar': j.nome }));
-      }))),
+            : botao('Conectar', () => convite(j.id, () => aparelhos(volta)), 'pequeno', { 'data-conectar': j.nome }),
+          botao('Excluir', () => exclui(j.id, volta), 'pequeno', { 'data-excluir': j.nome })));
+      })),
+      dados.jogadores.length < 4 && h('form', { class: 'nome-linha', onsubmit: e => { e.preventDefault(); adiciona(volta); } },
+        h('input', { type: 'text', value: nomeNovo, maxlength: 12, placeholder: 'Nome de outra pessoa', 'aria-label': 'Nome de outra pessoa', autocomplete: 'off', autocapitalize: 'words', oninput: e => { nomeNovo = e.target.value; } }),
+        botao('Adicionar', () => adiciona(volta))),
+      h('p', { class: 'erro', role: 'alert' })),
     h('p', { class: 'fraco' }, 'Deixe este aparelho aberto e com a tela acesa: é ele que guarda a partida.'),
     h('div', { class: 'acoes' }, !remotos.size && botao('Entrar na partida de outro aparelho', () => entrar()), botao('Pronto', volta, 'principal')));
 }

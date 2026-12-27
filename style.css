@@ -202,7 +202,7 @@ button.quadro:not(:disabled):active { background: #24558c; }
 
 /* vários aparelhos */
 .bloco { display: grid; gap: 12px; } .bloco h2 { color: var(--ouro2); } .quem-aqui { display: flex; flex-wrap: wrap; gap: 10px; } .quem-aqui .bt { flex: 1 1 130px; min-height: 58px; font-size: 21px; }
-.linha-aparelho { justify-content: space-between; flex-wrap: wrap; } .linha-aparelho .situacao { flex: 1; font-size: 19px; }
+.linha-aparelho { justify-content: space-between; flex-wrap: wrap; } .linha-aparelho .situacao { flex: 1; font-size: 19px; } .linha-aparelho .botoes { display: flex; flex-wrap: wrap; gap: 10px; }
 .convite, .entrar { text-align: center; gap: 14px; }
 .par { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; } .par > div { display: flex; flex-direction: column; gap: 10px; align-items: center; } .par h2 { color: var(--ouro2); } .par p { max-width: 34ch; }
 .qr, .visor { width: min(100%, 340px, calc(40 * var(--vh))); aspect-ratio: 1; margin-inline: auto; display: grid; place-items: center; border-radius: 6px; overflow: hidden; background: var(--onix); border: 1px solid var(--ouro3); }
@@ -224,7 +224,7 @@ button.quadro:not(:disabled):active { background: #24558c; }
   .cabeca { grid-template-columns: 1fr; gap: 8px; } .cabeca h1 { font-size: 28px; }
   .par { grid-template-columns: 1fr; } .par .visor { width: 200px; } .par .qr { width: min(100%, 330px); }
   .bilhete { min-height: 170px; padding: 18px 10px; gap: 8px; } .bilhete strong { font-size: 27px; } .bilhetes { gap: 10px; }
-  .escolhido { min-height: 62px; padding: 8px 14px; font-size: 21px; } .linha-aparelho .situacao { font-size: 16px; }
+  .escolhido { min-height: 62px; padding: 8px 14px; font-size: 21px; } .linha-aparelho .situacao { font-size: 16px; } .linha-aparelho .botoes { flex-basis: 100%; } .linha-aparelho .botoes .bt { flex: 1 1 auto; }
   .todos { gap: 5px; } .lugar { padding: 4px 6px; font-size: 14px; gap: 0 6px; }
   .bt { padding: 8px 16px; } .dica { font-size: 17px; } .organiza { gap: 6px; flex-wrap: nowrap; } .organiza > span { display: none; } .organiza .bt { padding: 4px 9px; font-size: 14.5px; white-space: nowrap; }
   .desde summary { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .mesa-pife { flex: 1 0 124px; padding: 8px; } .partida .jogo-area { gap: 8px; } .partida .jogo-area > .acoes { min-height: 48px; }
