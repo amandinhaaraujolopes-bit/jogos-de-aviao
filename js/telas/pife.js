@@ -1,0 +1,112 @@
+import * as R from '../regras/pife.js';
+import { h, botao } from '../ui.js';
+import { carta, verso } from '../desenhos.js';
+
+export default {
+  id: 'pife', nome: 'Pife', min: 2, max: 4, secreto: true,
+  regras: [
+    'Dois baralhos, sem curinga. Cada um recebe 9 cartas.',
+    'Objetivo: formar 3 jogos de 3 cartas.',
+    'Trinca: mesmo valor e três naipes diferentes. Sequência: três seguidas do mesmo naipe.',
+    'O Ás vale antes do 2 ou depois do K. K-A-2 não vale.',
+    'Na vez: compre do monte ou pegue a última do descarte. Depois descarte uma.',
+    'Quem pega do descarte não pode devolver a mesma carta na mesma vez (nem a igual do outro baralho).',
+    'Com 3 jogos prontos depois de comprar, aparece o botão “Bater”.',
+    'Arraste as cartas para organizar a mão. A ordem fica guardada.',
+  ],
+  cria: R.cria,
+  quantos: (g, p) => `${g.maos[p].length} cartas`,
+
+  desenha(g, ctx) {
+    const mao = g.maos[g.vez];
+    const comprar = g.fase === 'comprar';
+    const sel = mao.includes(ctx.ui.sel) ? ctx.ui.sel : null;
+    const topo = g.descarte.at(-1);
+    const b = R.podeBater(g);
+    const pode = sel !== null && R.podeDescartar(g, sel);
+    const descartar = () => ctx.age(() => R.descarta(g, sel));
+
+    let acoes;
+    if (comprar) acoes = h('p', { class: 'dica' }, 'Compre do monte ou pegue a carta do descarte.');
+    else acoes = [
+      b && botao('Bater!', () => ctx.age(() => R.bate(g)), 'bater'),
+      sel === null ? h('p', { class: 'dica' }, 'Toque na carta que vai descartar.')
+        : pode ? botao(`Descartar ${R.nomeCarta(sel)}`, descartar, 'principal')
+          : h('p', { class: 'dica' }, 'Essa carta veio do descarte agora: não pode devolver nesta vez.'),
+    ];
+
+    const ordena = f => () => { f(mao); ctx.salva(); ctx.redesenha(); };
+    const grade = h('div', { class: 'mao-pife' }, mao.map(c => h('button', {
+      type: 'button', class: `na-mao ${sel === c ? 'sel' : ''} ${g.nova === c ? 'nova' : ''}`,
+      'data-carta': c, 'aria-pressed': String(sel === c), 'aria-label': R.nomeCarta(c), svg: carta(c),
+    })));
+    arrasta(grade, {
+      toque: i => { ctx.ui.sel = sel === mao[i] ? null : mao[i]; ctx.redesenha(); },
+      solta: (de, para) => { R.move(mao, de, para); ctx.salva(); ctx.redesenha(); },
+    });
+
+    return [
+      h('div', { class: 'mesa-pife' },
+        h('button', { type: 'button', class: `pilha ${comprar ? 'ativa' : ''}`, disabled: !comprar, onclick: () => ctx.age(() => R.compraMonte(g)) },
+          h('span', { svg: verso() }), h('span', { class: 'legenda' }, comprar ? 'Comprar' : 'Monte', h('small', {}, `${g.monte.length} cartas`))),
+        h('button', { type: 'button', class: `pilha ${comprar || pode ? 'ativa' : ''}`, disabled: !(comprar || pode),
+          onclick: () => comprar ? ctx.age(() => R.pegaDescarte(g)) : descartar() },
+        topo === undefined ? h('span', { class: 'sem-carta' }) : h('span', { 'data-topo': topo, svg: carta(topo) }),
+        h('span', { class: 'legenda' }, comprar ? 'Pegar' : 'Descarte', h('small', {}, comprar ? 'última do descarte' : g.descarte.length === 1 ? '1 carta' : `${g.descarte.length} cartas`)))),
+      h('div', { class: 'acoes' }, acoes),
+      h('div', { class: 'organiza' }, h('span', {}, 'Arraste para organizar'),
+        botao('Ordenar por naipe', ordena(R.ordenaNaipe), 'pequeno'), botao('Ordenar por valor', ordena(R.ordenaValor), 'pequeno')),
+      grade,
+    ];
+  },
+
+  final(g, ctx) {
+    return [
+      h('p', {}, `${ctx.nome(g.fim.por)} bateu! Confiram os jogos:`),
+      h('div', { class: 'jogos' }, g.fim.jogos.map(j => h('div', { class: 'jogo' },
+        h('div', { class: 'jogo-cartas' }, j.map(c => h('span', { svg: carta(c) }))),
+        h('p', {}, R.valor(j[0]) === R.valor(j[1]) ? 'Trinca' : 'Sequência')))),
+      h('p', { class: 'fraco' }, `Carta que sobrou e foi descartada: ${R.nomeCarta(g.fim.sobra)}`),
+    ];
+  },
+};
+
+// Arrastar com o dedo: a carta segue o toque e as outras abrem espaço.
+function arrasta(grade, { toque, solta }) {
+  const cartas = [...grade.children];
+  cartas.forEach((el, de) => {
+    let ini = null, vagas, para = de, movendo = false;
+    const mover = (e, dx, dy) => { e.style.transform = dx || dy ? `translate(${dx}px, ${dy}px)` : ''; };
+    const limpa = () => { ini = null; movendo = false; para = de; el.classList.remove('arrastando'); cartas.forEach(x => mover(x)); };
+    el.addEventListener('pointerdown', e => {
+      if (!e.isPrimary || e.button) return;
+      ini = { x: e.clientX, y: e.clientY };
+      vagas = cartas.map(x => ({ x: x.offsetLeft, y: x.offsetTop }));
+      el.setPointerCapture(e.pointerId);
+    });
+    el.addEventListener('pointermove', e => {
+      if (!ini) return;
+      const dx = e.clientX - ini.x, dy = e.clientY - ini.y;
+      if (!movendo && Math.hypot(dx, dy) < 8) return;
+      movendo = true;
+      el.classList.add('arrastando');
+      mover(el, dx, dy);
+      const dist = v => Math.hypot(v.x - vagas[de].x - dx, v.y - vagas[de].y - dy);
+      para = vagas.reduce((m, v, i) => dist(v) < dist(vagas[m]) ? i : m, 0);
+      cartas.forEach((x, i) => {
+        if (i === de) return;
+        const k = i > de && i <= para ? i - 1 : i < de && i >= para ? i + 1 : i;
+        mover(x, vagas[k].x - vagas[i].x, vagas[k].y - vagas[i].y);
+      });
+    });
+    el.addEventListener('pointerup', () => {
+      if (!ini || !el.isConnected) return;
+      const [m, p] = [movendo, para];
+      limpa();
+      if (m) { ignora = true; setTimeout(() => { ignora = false; }, 0); if (p !== de) solta(de, p); }
+    });
+    el.addEventListener('pointercancel', limpa);
+    let ignora = false;
+    el.addEventListener('click', () => { if (!ignora) toque(de); });
+  });
+}
