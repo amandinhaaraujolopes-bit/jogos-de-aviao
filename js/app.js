@@ -378,8 +378,17 @@ function aparelhos(volta = menu) {
 }
 
 const semRede = e => /sem rede/.test(e?.message) ? 'Este aparelho não está em nenhum Wi-Fi. Entre na mesma rede dos outros e tente de novo.' : 'Não consegui abrir a conexão neste aparelho.';
-const caixaCodigo = (rotulo, codigo) => h('details', { class: 'sem-camera' }, h('summary', {}, 'Sem câmera?'), rotulo && h('p', {}, rotulo),
-  codigo && botao('Copiar código', async e => { const b = e.currentTarget; try { await navigator.clipboard.writeText(codigo); b.textContent = 'Copiado'; } catch { b.textContent = 'Não deu para copiar'; } }, 'pequeno', { 'data-codigo': codigo }));
+// Alternativa à câmera: mandar o código por mensagem e colar o que voltar.
+function caixaCodigo({ titulo, dica, enviar, colar }) {
+  const texto = enviar && (enviar.link ? { title: 'Jogos de Avião', url: enviar.codigo } : { text: enviar.codigo });
+  const copia = async e => { const b = e.currentTarget; try { await navigator.clipboard.writeText(enviar.codigo); b.textContent = 'Copiado!'; } catch { b.textContent = 'Não deu para copiar'; } };
+  const campo = colar && h('input', { type: 'text', placeholder: colar.nome, 'aria-label': colar.nome, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', oninput: e => colar.usa(e.target.value) });
+  const cola = async () => { try { campo.value = await navigator.clipboard.readText(); colar.usa(campo.value); } catch { campo.focus(); } };
+  return h('div', { class: 'copiar' }, h('h2', {}, titulo), h('p', {}, dica),
+    enviar && h('div', { class: 'acoes' }, navigator.share && botao(enviar.link ? 'Enviar convite' : 'Enviar resposta', () => navigator.share(texto).catch(() => {}), 'principal'),
+      botao(enviar.link ? 'Copiar convite' : 'Copiar resposta', copia, navigator.share ? '' : 'principal', { 'data-codigo': enviar.codigo })),
+    colar && h('div', { class: 'nome-linha' }, campo, navigator.clipboard?.readText && botao('Colar', cola)));
+}
 
 // Mostra o convite e, ao mesmo tempo, lê a resposta com a câmera da frente.
 let tentativa = 0;
@@ -401,15 +410,15 @@ async function convite(id, volta, lado = 'user') {
   try { cam = await abreCamera(lado); } catch { /* segue sem câmera */ }
   if (!vale()) return cam?.fecha();
   camera = cam;
-  ve.replaceChildren(cam ? cam.video : h('p', {}, 'Sem acesso à câmera. Permita a câmera nos ajustes do navegador ou use “Sem câmera?” abaixo.'));
+  ve.replaceChildren(cam ? cam.video : h('p', {}, 'Sem acesso à câmera. Permita a câmera nos ajustes do navegador ou use copiar e colar, abaixo.'));
   try { c = await convida(); } catch (e) { if (vale()) { qr.replaceChildren(); aviso.textContent = semRede(e); } return; }
   if (!vale()) return c.lig.fecha();
   const endereco = location.origin + location.pathname.replace(/index\.html$/, '') + '#' + c.codigo;
   qr.innerHTML = qrSvg(endereco);
   let lendo = false;
   const recebe = async texto => {
-    if (feito || lendo || !vale()) return feito;
-    if (!/JA2R~/.test(texto)) { aviso.textContent = /JA2C~/.test(texto) ? '' : 'Esse não é o código de resposta.'; return false; }
+    if (feito || lendo || !texto || !vale()) return feito;
+    if (!/JA3R!/.test(texto)) { aviso.textContent = /JA3C!/.test(texto) ? '' : 'Esse não é o código de resposta.'; return false; }
     lendo = true;
     try { aviso.textContent = await c.aceita(texto); } catch { aviso.textContent = 'Não consegui usar esse código.'; }
     lendo = false;
@@ -426,9 +435,8 @@ async function convite(id, volta, lado = 'user') {
     }, 15000);
     return true;
   };
-  const campo = h('input', { type: 'text', placeholder: 'Cole a resposta aqui', 'aria-label': 'Código de resposta', autocomplete: 'off', oninput: e => recebe(e.target.value) });
-  const cx = caixaCodigo('Copie o convite, abra no outro aparelho e cole aqui a resposta dele.', endereco);
-  cx.append(campo); extra.append(cx);
+  extra.append(caixaCodigo({ titulo: 'Ou copie e cole', dica: `Mande o convite para ${nome}. Quem recebe toca no link, manda a resposta de volta e você cola aqui.`,
+    enviar: { codigo: endereco, link: true }, colar: { nome: 'Cole a resposta aqui', usa: recebe } }));
   cam?.le(t => { recebe(t); return feito; }).catch(() => { if (vale()) aviso.textContent = 'O leitor de códigos não abriu.'; });
 }
 
@@ -451,7 +459,8 @@ async function entrar(codigo = '') {
   let ocupado = false;
   const usa = async texto => {
     if (ocupado || !vale()) return;
-    if (!/JA2C~/.test(texto)) { aviso.textContent = 'Esse não é um código de convite.'; return; }
+    if (!texto) return;
+    if (!/JA3C!/.test(texto)) { aviso.textContent = 'Esse não é um código de convite.'; return; }
     ocupado = true;
     let r = null;
     try { r = await responde(texto); if (!r) aviso.textContent = 'Código incompleto. Leia de novo.'; } catch (e) { aviso.textContent = semRede(e); }
@@ -460,9 +469,10 @@ async function entrar(codigo = '') {
     if (!vale()) return r.lig.fecha();
     aviso.textContent = '';
     titulo.textContent = 'Mostre este código';
+    app.scrollTop = 0;
     dica.textContent = 'Vire esta tela para a câmera do outro aparelho, a um palmo de distância.';
     ve.className = 'qr'; ve.innerHTML = qrSvg(r.codigo);
-    extra.replaceChildren(caixaCodigo('Copie esta resposta e cole no aparelho que convidou.', r.codigo));
+    extra.replaceChildren(caixaCodigo({ titulo: 'Ou copie e cole', dica: 'Mande esta resposta de volta para quem convidou e deixe esta tela aberta.', enviar: { codigo: r.codigo } }));
     telaAcesa(true);
     r.lig.aoMudar = e => {
       if (!vale() && convidado?.lig !== r.lig) return r.lig.fecha();
@@ -483,10 +493,8 @@ async function entrar(codigo = '') {
     };
   };
   if (codigo) return usa(codigo);
-  ve.replaceChildren(cam ? cam.video : h('p', {}, 'Sem acesso à câmera. Permita a câmera nos ajustes do navegador ou use “Sem câmera?” abaixo.'));
-  const cx = caixaCodigo('Cole aqui o convite copiado do outro aparelho.');
-  cx.append(h('input', { type: 'text', placeholder: 'Cole o convite aqui', 'aria-label': 'Código do convite', autocomplete: 'off', oninput: e => usa(e.target.value) }));
-  extra.append(cx);
+  ve.replaceChildren(cam ? cam.video : h('p', {}, 'Sem acesso à câmera. Permita a câmera nos ajustes do navegador ou use copiar e colar, abaixo.'));
+  extra.append(caixaCodigo({ titulo: 'Ou copie e cole', dica: 'Se o convite chegou por mensagem, cole aqui.', colar: { nome: 'Cole o convite aqui', usa } }));
   cam?.le(t => { usa(t); return !vale() || ocupado; }).catch(() => { if (vale()) aviso.textContent = 'O leitor de códigos não abriu.'; });
 }
 
@@ -535,7 +543,7 @@ navigator.storage?.persist?.().catch(() => {});
 
 // Convite aberto pela câmera do próprio celular: o código vem no endereço.
 function conviteNoEndereco() {
-  if (!/^#JA2C~/.test(location.hash)) return false;
+  if (!/^#JA3C!/.test(location.hash)) return false;
   const c = location.hash;
   history.replaceState(null, '', location.pathname);
   entrar(c);

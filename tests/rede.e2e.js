@@ -66,17 +66,15 @@ async function mestre(n, navegador) {
   return p;
 }
 const foto = (p, nome) => fotos ? p.screenshot({ path: `${fotos}/rede-${nome}.png` }) : null;
-// Troca os códigos por texto, como em "Sem câmera?".
+// Troca os códigos por texto, como em "Ou copie e cole".
 async function conecta(host, nome, p) {
   await host.click(`[data-conectar=${nome}]`);
   const codigo = await host.waitForSelector('[data-codigo]', { state: 'attached' }).then(e => e.getAttribute('data-codigo'));
   if (await p.$('.convite, .entrar') === null) await p.click('text=Entrar na partida de outro aparelho');
-  await p.click('text=Sem câmera?');
-  await p.fill('.sem-camera input', codigo);
-  const resp = await p.waitForSelector('.qr + p + div [data-codigo], [data-codigo]', { state: 'attached' }).then(e => e.getAttribute('data-codigo'));
+  await p.fill('.copiar input', 'Vem jogar! ' + codigo + ' até já');
+  const resp = await p.waitForSelector('[data-codigo]', { state: 'attached' }).then(e => e.getAttribute('data-codigo'));
   await foto(p, 'resposta');
-  await host.click('text=Sem câmera?');
-  await host.fill('.sem-camera input', resp);
+  await host.fill('.copiar input', resp);
   await host.waitForSelector('.aparelhos', { timeout: 12000 });
   await p.waitForSelector('text=Conectado como');
 }
@@ -95,7 +93,7 @@ const passo = (p, jogo) => p.evaluate(jogo => {
   if (jogo === 'domino') return c(principal()) || c(rnd(qa('.mao-domino .na-mao:not(.nao-serve)')));
   if (jogo === 'pife') return c(qa('.bater')[0]) || c(principal()) || (/Compre/.test(document.querySelector('.jogo-area .dica')?.textContent) ? c(rnd(qa('.pilha.ativa'))) : c(rnd(qa('.mao-pife .na-mao'))));
   if (jogo === 'naval') return c(principal()) || c(rnd(qa('[data-alvo]')));
-  if (jogo === 'dama') return c(document.querySelector('.destino')) || c(rnd(qa('.casa')).parentNode && rnd([...document.querySelectorAll('.movel')])?.parentNode);
+  if (jogo === 'dama') return c(document.querySelector('.destino')) || c(rnd([...document.querySelectorAll('.movel')])?.parentNode);
 }, jogo);
 async function joga(aparelhos, host, jogo, max) {
   let passos = 0;
@@ -208,7 +206,7 @@ if (parte === 'quedas') {
   const codigo = await host.waitForSelector('[data-codigo]', { state: 'attached' }).then(e => e.getAttribute('data-codigo'));
   p = await aparelho(MODELOS[0], nav, codigo); // desta vez pelo endereço, como na câmera do celular
   const resp = await p.waitForSelector('[data-codigo]', { state: 'attached' }).then(e => e.getAttribute('data-codigo'));
-  await host.click('text=Sem câmera?'); await host.fill('.sem-camera input', resp);
+  await host.fill('.copiar input', resp);
   await p.waitForSelector('.partida.pife');
   await sincronizados(host, [p], 'pife');
   assert.deepEqual((await est(host)).partidas.pife.g.maos, antes.maos);

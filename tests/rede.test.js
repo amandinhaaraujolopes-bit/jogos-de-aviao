@@ -84,6 +84,7 @@ test('código de conexão: ida e volta, e recusa de códigos ruins', () => {
   const e = expande('https://x.github.io/jogos/#' + c);
   assert.match(e.sdp, /fingerprint:sha-256 E3:99:34.*:D9\r\n/); assert.match(e.sdp, /192\.168\.0\.12 51914/); assert.match(e.sdp, /\.local 5001/);
   assert.doesNotMatch(e.sdp, /fe80/); assert.equal(e.tipo, 'C');
+  assert.equal(expande('Olha:\n' + c + ' beijo').tipo, 'C'); assert.equal(expande(encodeURIComponent(c)).tipo, 'C');
   assert.equal(expande(compacta('R', sdp('active'), '5fcZ')).extra, '5fcZ');
   for (const x of ['', 'oi', c.slice(0, -20), c.replace('5fcZ', '5f\r\nZ'), c.replace('51914', '99999'), c.replace('192.168.0.12', 'x y')]) assert.equal(expande(x), null, x);
   assert.throws(() => compacta('C', sdp('actpass').replace(/a=candidate.*\r\n/g, '')), /sem rede/);

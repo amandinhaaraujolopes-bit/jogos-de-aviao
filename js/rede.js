@@ -10,15 +10,18 @@ export function compacta(tipo, sdp, extra = '') {
     .filter(([e]) => !/^(127\.|169\.254\.|::1$|fe80:)/i.test(e));
   ends.sort((a, b) => a[0].includes(':') - b[0].includes(':')); // IPv4 e nomes primeiro
   if (!ends.length) throw new Error('sem rede');
-  return ['JA2' + tipo, acha(/a=ice-ufrag:(\S+)/), acha(/a=ice-pwd:(\S+)/),
+  return ['JA3' + tipo, acha(/a=ice-ufrag:(\S+)/), acha(/a=ice-pwd:(\S+)/),
     btoa(digital).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''),
-    ends.slice(0, 4).map(e => e.join(':')).join(','), extra].join('~');
+    ends.slice(0, 4).map(e => e.join(':')).join(','), extra || '0'].join('!');
 }
 
 export function expande(codigo) {
-  const t = codigo.trim().replace(/^.*#/, '').split('~');
+  // aceita o código sozinho, dentro do link ou no meio de uma mensagem
+  let limpo = String(codigo);
+  if (/%[0-9a-f]{2}/i.test(limpo)) { try { limpo = decodeURIComponent(limpo); } catch { /* fica como veio */ } }
+  const t = (/JA3[CR]!\S+/.exec(limpo)?.[0] ?? '').split('!');
   const [cab, ufrag, pwd, digital, ends, extra] = t;
-  if (t.length !== 6 || !/^JA2[CR]$/.test(cab)) return null;
+  if (t.length !== 6 || !/^JA3[CR]$/.test(cab)) return null;
   if (!LIMPO.chave.test(ufrag) || !LIMPO.chave.test(pwd) || !LIMPO.digital.test(digital)) return null;
   const cands = ends.split(',').slice(0, 6).map(e => [e.slice(0, e.lastIndexOf(':')), Number(e.slice(e.lastIndexOf(':') + 1))]);
   if (!cands.every(([e, p]) => LIMPO.end.test(e) && Number.isInteger(p) && p > 0 && p < 65536)) return null;

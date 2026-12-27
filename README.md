@@ -17,6 +17,7 @@ Funciona entre iPad, iPhone e Android que estejam **no mesmo Wi-Fi**, mesmo sem 
 1. No aparelho que vai comandar: **Vários aparelhos** → **Conectar** ao lado do nome.
 2. No outro aparelho: **Entrar na partida de outro aparelho** e aponte a câmera para o código.
 3. Vire a tela dele para a câmera do primeiro. Conectou: não precisa mais de câmera.
+   Sem câmera: use **Enviar convite**, abra o link no outro aparelho, mande a resposta de volta e cole.
 4. Comece o jogo normalmente. Quem não conectou joga no aparelho principal, com a tela de passagem.
 
 Se a rede não deixar ou alguém cair, a partida continua no aparelho que comanda.
