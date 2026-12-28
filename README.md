@@ -37,3 +37,9 @@ Não há etapa de montagem: são arquivos estáticos.
 - `sw.js`: uso sem internet. **Ao mudar qualquer arquivo, aumente `VERSAO`.**
 
 `npm start` abre em http://localhost:8080. `npm test` testa as regras. `npm run test:telas` joga partidas inteiras no navegador (precisa do Playwright).
+
+## Punta Cana sem legenda (`espanhol/`)
+App separado, no endereço do site + `espanhol/`: dez situações com voz para treinar espanhol dominicano, trilhas para só ouvir e frases prontas. Tem o seu próprio `sw.js`.
+- O roteiro está em `espanhol/js/cenas.js`. Se mudar alguma fala, grave de novo: `ferramentas/roteiro.mjs` lista as falas, `ferramentas/voz.py` grava e `ferramentas/monta.py` junta tudo. Depois aumente `VERSAO` e `AUDIOS`.
+- Vozes sintéticas, gravadas com sherpa-onnx: Kokoro v1.0 (Apache 2.0) e Piper es_MX-claude (Apache 2.0).
+- Teste: `node tests/espanhol.e2e.js`.

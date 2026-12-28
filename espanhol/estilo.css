@@ -1,0 +1,72 @@
+@font-face { font-family: Bodoni; src: url(../fontes/bodoni.woff2) format("woff2"); font-weight: 400 900; font-display: swap; }
+@font-face { font-family: JostApp; src: url(../fontes/jost.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+/* noite no Caribe: azul do larimar (a pedra do país) e âmbar de rum */
+:root {
+  color-scheme: dark;
+  --noite: #081012; --mar: #0e1b1e; --mar2: #15282c; --linha: #274247;
+  --larimar: #8fd3e0; --rum: #e6a65c; --coral: #ef7d68; --claro: #eef4f2; --fraco: #9db3b4;
+  --titulo: Bodoni, Didot, "Bodoni 72", Georgia, serif; --texto: JostApp, "Avenir Next", system-ui, sans-serif;
+  --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px);
+}
+* { box-sizing: border-box; margin: 0; }
+html { background: var(--noite); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { color: var(--claro); font: 420 19px/1.45 var(--texto); -webkit-tap-highlight-color: transparent; min-height: 100vh; padding-bottom: calc(76px + var(--sb)); }
+body.cena { padding-bottom: var(--sb); }
+#tela { max-width: 760px; margin: 0 auto; padding: calc(22px + var(--st)) 20px 32px; outline: none; }
+h1, h2, h3 { font-family: var(--titulo); font-weight: 600; line-height: 1.1; text-wrap: balance; }
+h1 { font-size: clamp(38px, 9vw, 58px); } h2 { font-size: 28px; } h3 { font-size: 22px; }
+p { text-wrap: pretty; } .fraco { color: var(--fraco); } .peq { font-size: 16px; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: inherit; cursor: pointer; touch-action: manipulation; }
+:focus-visible { outline: 2px solid var(--larimar); outline-offset: 3px; border-radius: 6px; }
+.bt { min-height: 48px; padding: 8px 20px; border: 1px solid var(--linha); border-radius: 24px; background: var(--mar); display: inline-flex; align-items: center; justify-content: center; gap: 9px; font-weight: 500; }
+.bt:active { background: var(--mar2); } .bt svg { width: 18px; height: 18px; fill: currentColor; flex: none; }
+.bt.forte { background: var(--rum); border-color: var(--rum); color: #1d1106; font-weight: 600; min-height: 54px; padding: 10px 30px; }
+.bt.forte:active { filter: brightness(.9); } .bt.on { border-color: var(--larimar); color: var(--larimar); }
+.linha-bt { display: flex; flex-wrap: wrap; gap: 10px; }
+.topo { display: grid; gap: 12px; margin-bottom: 26px; }
+.pronto { color: var(--larimar); font-size: 16px; }
+
+/* céu de cada cena, na cor da hora */
+.ceu { position: relative; overflow: hidden; background: linear-gradient(180deg, var(--c1), var(--c2) 62%, #061013 62.5%); }
+.ceu i { position: absolute; border-radius: 50%; background: var(--astro); left: var(--x); top: var(--y); width: var(--d); aspect-ratio: 1; box-shadow: 0 0 40px var(--astro); opacity: .92; }
+.ceu::after { content: ''; position: absolute; inset: 62.5% 0 0; background: repeating-linear-gradient(180deg, transparent 0 6px, color-mix(in srgb, var(--astro) 26%, transparent) 6px 7px); -webkit-mask: linear-gradient(90deg, transparent calc(var(--x) - 14%), #000 calc(var(--x) + 8%), transparent calc(var(--x) + 34%)); mask: linear-gradient(90deg, transparent calc(var(--x) - 14%), #000 calc(var(--x) + 8%), transparent calc(var(--x) + 34%)); }
+.capa { height: clamp(150px, 26vh, 230px); border-radius: 16px; margin-bottom: 20px; }
+
+.lista { display: grid; border-top: 1px solid var(--linha); }
+.item { display: grid; grid-template-columns: 74px 1fr auto; gap: 16px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--linha); width: 100%; }
+.item .ceu { height: 62px; border-radius: 10px; } .item .ceu i { box-shadow: 0 0 14px var(--astro); }
+.item .nota { color: var(--rum); font: 600 22px var(--titulo); white-space: nowrap; } .item small { color: var(--fraco); font-size: 16px; display: block; }
+.item.tocando h3 { color: var(--larimar); }
+
+/* conversa */
+.barra { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+.passos { display: flex; gap: 6px; } .passos b { width: 26px; height: 4px; border-radius: 2px; background: var(--linha); } .passos .feito { background: var(--rum); } .passos .agora { background: var(--larimar); }
+.fala { background: var(--mar); border-radius: 4px 18px 18px 18px; padding: 18px; display: grid; gap: 12px; margin-bottom: 20px; }
+.fala.minha { background: #2a1c0f; border-radius: 18px 4px 18px 18px; margin-left: 9%; } .fala.ele { margin-right: 9%; }
+.fala .linha-bt, .melhor .linha-bt { gap: 8px; } .fala .bt, .melhor .bt { min-height: 44px; padding: 6px 13px; font-size: 17px; gap: 6px; } .fala .bt svg { width: 15px; height: 15px; }
+.fala .quem { color: var(--larimar); font-weight: 600; font-size: 17px; } .fala.minha .quem { color: var(--rum); }
+.es { font-size: 23px; line-height: 1.32; font-weight: 500; } .pt { color: var(--fraco); font-size: 18px; }
+.meta { font-size: 21px; margin: 4px 0 14px; } .meta b { color: var(--rum); font-weight: 600; }
+.ops { display: grid; gap: 10px; margin-bottom: 14px; }
+.op { width: 100%; min-height: 60px; padding: 14px 18px; border: 1px solid var(--linha); border-radius: 14px; font-size: 20px; line-height: 1.3; background: var(--mar); display: grid; gap: 3px; }
+.op:active { border-color: var(--rum); }
+.veredito { font: 600 27px var(--titulo); margin-bottom: 12px; } .n2 { color: var(--larimar); } .n1 { color: var(--rum); } .n0 { color: var(--coral); }
+.dica { border-top: 1px solid var(--linha); padding: 14px 0 0; margin-bottom: 18px; }
+.melhor { border: 1px solid var(--linha); border-radius: 14px; padding: 16px 18px; display: grid; gap: 8px; margin-bottom: 20px; }
+.fixo { position: sticky; bottom: 0; padding: 14px 0 calc(14px + var(--sb)); background: linear-gradient(180deg, transparent, var(--noite) 30%); display: flex; justify-content: center; } .fixo .bt { flex: 1; max-width: 420px; }
+.onda { display: inline-flex; gap: 3px; align-items: center; height: 16px; margin-left: 10px; } .onda b { width: 3px; height: 5px; border-radius: 2px; background: currentColor; }
+.falando .onda b { animation: onda .7s ease-in-out infinite alternate; } .onda b:nth-child(2) { animation-delay: .15s !important; } .onda b:nth-child(3) { animation-delay: .3s !important; } .onda b:nth-child(4) { animation-delay: .1s !important; }
+@keyframes onda { to { height: 16px; } }
+@media (prefers-reduced-motion: reduce) { .falando .onda b { animation: none; height: 12px; } }
+.fim { font-size: 64px; font-family: var(--titulo); color: var(--rum); line-height: 1; }
+
+/* só ouvir */
+.tocador { position: sticky; top: var(--st); background: var(--mar); border: 1px solid var(--linha); border-radius: 18px; padding: 20px; margin-bottom: 22px; display: grid; gap: 14px; min-height: 236px; align-content: space-between; z-index: 2; }
+.tocador .es { min-height: 2.6em; } .prog { height: 4px; background: var(--linha); border-radius: 2px; overflow: hidden; } .prog b { display: block; height: 100%; width: 0; background: var(--larimar); }
+
+/* frases */
+.frase { display: grid; grid-template-columns: 1fr auto; gap: 14px; align-items: center; width: 100%; padding: 13px 0; border-bottom: 1px solid var(--linha); } .frase svg { width: 22px; height: 22px; fill: var(--larimar); } .frase .es { font-size: 21px; } .frase.falando .es { color: var(--larimar); }
+.grupo { margin-bottom: 30px; } .grupo h2 { margin-bottom: 6px; color: var(--rum); }
+
+#abas { position: fixed; bottom: 0; left: 0; right: 0; z-index: 5; padding: 8px 12px calc(8px + var(--sb)); background: var(--noite); border-top: 1px solid var(--linha); display: flex; justify-content: center; gap: 8px; } .cena #abas { display: none; }
+#abas button { flex: 1; max-width: 220px; min-height: 52px; border-radius: 26px; text-align: center; color: var(--fraco); font-weight: 500; } #abas [aria-current] { background: var(--mar2); color: var(--claro); }

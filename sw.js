@@ -1,6 +1,6 @@
 // Guarda o app inteiro no aparelho para funcionar sem internet.
 // Ao mudar qualquer arquivo, aumente VERSAO para os aparelhos baixarem de novo.
-const VERSAO = 'jogos-v7';
+const VERSAO = 'jogos-v8';
 const ARQUIVOS = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
   'fontes/bodoni.woff2', 'fontes/jost.woff2',
@@ -22,6 +22,8 @@ self.addEventListener('activate', e => {
 });
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
+  // a pasta espanhol/ é outro app, com o seu próprio sw.js
+  if (new URL(e.request.url).pathname.startsWith(new URL('espanhol/', self.registration.scope).pathname)) return;
   e.respondWith(caches.open(VERSAO).then(async c =>
     await c.match(e.request, { ignoreSearch: true })
     || (e.request.mode === 'navigate' && await c.match('index.html'))
